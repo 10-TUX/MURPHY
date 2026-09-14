@@ -3,6 +3,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from langchain_core.embeddings import FakeEmbeddings
+from langchain_core.language_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage
 from app.services.vector_store_service import VectorStoreService
 from app.services.indexing_service import IndexingService
 from app.models.parsed_file import ParsedFile
@@ -177,3 +179,42 @@ def test_index_repository_builds_real_vector_store(tmp_path):
     )
 
     assert len(results) == 2
+
+
+def test_build_rag_service_works_end_to_end(tmp_path):
+    """Build a RAG service from a real indexed repository."""
+
+    repository = create_test_repository(tmp_path)
+
+    embeddings = FakeEmbeddings(size=32)
+
+    vector_store_service = VectorStoreService(
+        embeddings=embeddings,
+    )
+
+    indexing_service = IndexingService(
+        vector_store_service=vector_store_service,
+    )
+
+    service = RepositoryIndexingService(
+        indexing_service=indexing_service,
+    )
+
+    # Build the real repository index first.
+    service.index_repository(repository)
+
+    # Use a fake LLM so this test remains offline.
+    fake_llm = FakeMessagesListChatModel(
+        responses=[AIMessage(content="The repository contains a Python application.")]
+    )
+
+    rag_service = RAGService(
+        vector_store=vector_store_service,
+        llm=fake_llm,
+    )
+
+    result = rag_service.invoke("What does this repository contain?")
+
+    assert result.answer == ("The repository contains a Python application.")
+
+    assert len(result.documents) > 0
