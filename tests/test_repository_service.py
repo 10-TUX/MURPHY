@@ -228,3 +228,14 @@ def test_extract_repository_blocks_path_traversal(tmp_path: Path):
         extract_repository(zip_path, destination)
 
     assert not (tmp_path / "malicious.py").exists()
+
+
+def test_supported_extensions_covers_language_detector():
+    """Every extension recognized by language_detector should be discoverable."""
+    from app.services.repository_service import SUPPORTED_EXTENSIONS
+    from app.utils.language_detector import LANGUAGE_MAP
+
+    missing = set(LANGUAGE_MAP) - SUPPORTED_EXTENSIONS
+    assert missing == set()
+    assert {".v", ".sv"}.issubset(SUPPORTED_EXTENSIONS)
+
