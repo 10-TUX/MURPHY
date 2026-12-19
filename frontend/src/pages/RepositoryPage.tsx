@@ -1,14 +1,35 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import ReactMarkdown from "react-markdown";
+import Prism from "react-syntax-highlighter/dist/esm/prism";
+import vscDarkPlus from "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
+  Copy,
   FileCode2,
   Loader2,
+  Search,
   Send,
+  Sparkles,
+  Trash2,
+  X,
 } from "lucide-react";
 import {
+  deleteSession,
   getFiles,
   getHistory,
   getStatus,
@@ -30,6 +51,13 @@ interface LocationState {
   upload?: RepositoryUploadResponse;
 }
 
+const STARTER_PROMPTS = [
+  "Give me an architectural overview of this repository.",
+  "What are the main entry points and how do they connect?",
+  "List the key modules and their responsibilities.",
+  "Are there any potential bugs, missing validations, or improvements?",
+];
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -43,9 +71,31 @@ function formatSource(ref: SourceReference): string {
   return ref.source;
 }
 
+function CopyButton({ text, label = "COPY" }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard may be blocked in restricted browser contexts.
+    }
+  };
+
+  return (
+    <button type="button" className="repo-copy-btn" onClick={() => void handleCopy()}>
+      {copied ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+      {copied ? "COPIED" : label}
+    </button>
+  );
+}
+
 function RepositoryPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const state = (location.state as LocationState | null) ?? null;
 
   const sessionId =
@@ -54,18 +104,26 @@ function RepositoryPage() {
   const [files, setFiles] = useState<FileMetadata[]>(
     state?.upload?.files ?? [],
   );
+  const [fileQuery, setFileQuery] = useState("");
+  const [activeExt, setActiveExt] = useState<string>("all");
+  const [highlightedSource, setHighlightedSource] = useState<string | null>(
+    null,
+  );
   const [messages, setMessages] = useState<ChatEntry[]>([]);
   const [statusText, setStatusText] = useState<string>("CONNECTING");
   const [hasSessionError, setHasSessionError] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [question, setQuestion] = useState<string>("");
   const [isQuerying, setIsQuerying] = useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const displayedStatus = sessionId ? statusText : "NO SESSION";
   const displayedHasError = sessionId ? hasSessionError : true;
   const displayedError = sessionId
     ? error
-    : "No repository session selected. Upload a ZIP archive first.";
+    : "No repository session selected. Upload a ZIP archive or load a local directory first.";
 
   useEffect(() => {
     if (!sessionId) {
@@ -107,9 +165,33 @@ function RepositoryPage() {
     };
   }, [sessionId]);
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = question.trim();
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isQuerying]);
+
+  const topExtensions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const file of files) {
+      const ext = file.extension || "other";
+      counts.set(ext, (counts.get(ext) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+  }, [files]);
+
+  const filteredFiles = useMemo(() => {
+    const needle = fileQuery.trim().toLowerCase();
+    return files.filter((file) => {
+      const matchesExt = activeExt === "all" || file.extension === activeExt;
+      const matchesQuery =
+        !needle || file.relative_path.toLowerCase().includes(needle);
+      return matchesExt && matchesQuery;
+    });
+  }, [files, fileQuery, activeExt]);
+
+  const submitQuestion = async (rawQuestion: string) => {
+    const trimmed = rawQuestion.trim();
     if (!trimmed || !sessionId || isQuerying) return;
 
     setError(null);
@@ -128,6 +210,9 @@ function RepositoryPage() {
         },
       ]);
     } catch (queryError) {
+      // Remove optimistic user message and restore question so user can retry.
+      setMessages((prev) => prev.slice(0, -1));
+      setQuestion(trimmed);
       setError(
         queryError instanceof Error
           ? queryError.message
@@ -135,6 +220,46 @@ function RepositoryPage() {
       );
     } finally {
       setIsQuerying(false);
+    }
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void submitQuestion(question);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void submitQuestion(question);
+    }
+  };
+
+  const handleFileShortcut = (relativePath: string) => {
+    setQuestion(`Explain ${relativePath} and its main responsibilities.`);
+    inputRef.current?.focus();
+  };
+
+  const handleCitationClick = (source: string) => {
+    setHighlightedSource(source);
+    setActiveExt("all");
+    setFileQuery("");
+    window.setTimeout(() => setHighlightedSource(null), 2200);
+  };
+
+  const handleEndSession = async () => {
+    if (!sessionId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteSession(sessionId);
+      navigate("/");
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Failed to end session.",
+      );
+      setIsDeleting(false);
     }
   };
 
@@ -148,35 +273,119 @@ function RepositoryPage() {
           <span
             className={`repo-status-badge${displayedHasError ? " is-error" : ""}`}
           >
+            <span className="repo-status-dot" aria-hidden="true" />
             {displayedStatus}
           </span>
+          {sessionId && (
+            <span className="repo-session-meta">
+              SESSION {sessionId.slice(0, 8)} · {files.length} FILES
+            </span>
+          )}
         </div>
 
-        <Link to="/" className="repo-back-link">
-          <ArrowLeft size={14} aria-hidden="true" />
-          NEW REPOSITORY
-        </Link>
+        <div className="repo-header-actions">
+          <Link to="/" className="repo-back-link">
+            <ArrowLeft size={13} aria-hidden="true" />
+            NEW REPOSITORY
+          </Link>
+          {sessionId && (
+            <button
+              type="button"
+              className="repo-end-button"
+              onClick={() => void handleEndSession()}
+              disabled={isDeleting}
+            >
+              {isDeleting ? (
+                <Loader2 size={13} className="loading-icon" aria-hidden="true" />
+              ) : (
+                <Trash2 size={13} aria-hidden="true" />
+              )}
+              END SESSION
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="repo-workspace">
         <aside className="repo-sidebar" aria-label="Indexed files">
           <div className="repo-panel-header">
             <span>&gt; INDEXED_FILES</span>
-            <span>{files.length}</span>
+            <span>
+              {filteredFiles.length}/{files.length}
+            </span>
           </div>
+
+          <div className="repo-file-tools">
+            <div className="repo-file-search-wrap">
+              <Search
+                size={13}
+                className="repo-file-search-icon"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                className="repo-file-search"
+                placeholder="Filter files..."
+                value={fileQuery}
+                onChange={(event) => setFileQuery(event.target.value)}
+                aria-label="Filter indexed files"
+              />
+            </div>
+
+            {topExtensions.length > 0 && (
+              <div className="repo-ext-filters">
+                <button
+                  type="button"
+                  className={`repo-ext-chip${activeExt === "all" ? " is-active" : ""}`}
+                  onClick={() => setActiveExt("all")}
+                >
+                  all
+                </button>
+                {topExtensions.map(([ext, count]) => (
+                  <button
+                    key={ext}
+                    type="button"
+                    className={`repo-ext-chip${activeExt === ext ? " is-active" : ""}`}
+                    onClick={() =>
+                      setActiveExt((prev) => (prev === ext ? "all" : ext))
+                    }
+                  >
+                    {ext} ({count})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <ul className="repo-file-list">
-            {files.length === 0 ? (
-              <li className="repo-file-item">No files loaded.</li>
+            {filteredFiles.length === 0 ? (
+              <li className="repo-file-empty">
+                {files.length === 0
+                  ? "No files loaded."
+                  : "No matching files."}
+              </li>
             ) : (
-              files.map((file) => (
-                <li className="repo-file-item" key={file.relative_path}>
-                  <FileCode2 size={14} aria-hidden="true" />
-                  <span>{file.relative_path}</span>
-                  <span className="repo-file-size">
-                    {formatSize(file.size_bytes)}
-                  </span>
-                </li>
-              ))
+              filteredFiles.map((file) => {
+                const isHighlighted =
+                  highlightedSource === file.relative_path ||
+                  highlightedSource === file.filename;
+                return (
+                  <li key={file.relative_path}>
+                    <button
+                      type="button"
+                      className={`repo-file-button${isHighlighted ? " is-highlighted" : ""}`}
+                      onClick={() => handleFileShortcut(file.relative_path)}
+                      title={`Ask MURPHY about ${file.relative_path}`}
+                    >
+                      <FileCode2 size={13} aria-hidden="true" />
+                      <span>{file.relative_path}</span>
+                      <span className="repo-file-size">
+                        {formatSize(file.size_bytes)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })
             )}
           </ul>
         </aside>
@@ -184,58 +393,147 @@ function RepositoryPage() {
         <section className="repo-chat-panel" aria-label="Repository chat">
           <div className="repo-panel-header">
             <span>&gt; RAG_QUERY_TERMINAL</span>
-            <span>{sessionId ? sessionId.slice(0, 8) : "NONE"}</span>
+            <span>ENTER TO SEND · SHIFT+ENTER FOR NEWLINE</span>
           </div>
 
           <div className="repo-messages">
             {messages.length === 0 ? (
-              <p className="repo-empty-state">
-                Ask anything about your indexed codebase. MURPHY answers using
-                retrieved chunks and cites source line ranges.
-              </p>
+              <div className="repo-empty-state">
+                <h1 className="repo-empty-title">
+                  &gt; READY FOR CODEBASE QUERIES
+                </h1>
+                <p className="repo-empty-text">
+                  Ask anything about your indexed repository. Click any file on
+                  the left to explain it, or start with a prompt below.
+                </p>
+                <div className="repo-starter-grid">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="repo-starter-card"
+                      onClick={() => void submitQuestion(prompt)}
+                      disabled={!sessionId || isQuerying}
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      <span>{prompt}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             ) : (
-              messages.map((message, index) => (
-                <article
-                  key={`${message.role}-${index}`}
-                  className={`repo-message repo-message-${message.role === "user" ? "user" : "assistant"}`}
-                >
-                  <div className="repo-message-role">
-                    {message.role === "user" ? "> USER" : "> MURPHY"}
-                  </div>
-                  <div className="repo-message-body">
-                    <ReactMarkdown>{message.content}</ReactMarkdown>
-                  </div>
-                  {message.sources && message.sources.length > 0 && (
-                    <div className="repo-sources">
-                      {message.sources.map((ref, refIndex) => (
-                        <span
-                          className="repo-source-chip"
-                          key={`${ref.source}-${ref.start_line ?? "na"}-${refIndex}`}
-                        >
-                          {formatSource(ref)}
-                        </span>
-                      ))}
+              messages.map((message, index) => {
+                const isUser = message.role === "user";
+                return (
+                  <article
+                    key={`${message.role}-${index}`}
+                    className={`repo-message repo-message-${isUser ? "user" : "assistant"}`}
+                  >
+                    <div className="repo-message-header">
+                      <span className="repo-message-role">
+                        {isUser ? "> USER" : "> MURPHY"}
+                      </span>
+                      {!isUser && <CopyButton text={message.content} />}
                     </div>
-                  )}
-                </article>
-              ))
+
+                    <div className="repo-message-body">
+                      <ReactMarkdown
+                        components={{
+                          code({ className, children }) {
+                            const match = /language-(\w+)/.exec(
+                              className ?? "",
+                            );
+                            const raw = String(children).replace(/\n$/, "");
+                            if (!match) {
+                              return <code>{children}</code>;
+                            }
+                            return (
+                              <div className="repo-code-block">
+                                <div className="repo-code-toolbar">
+                                  <span>{match[1].toUpperCase()}</span>
+                                  <CopyButton text={raw} label="COPY CODE" />
+                                </div>
+                                <Prism
+                                  language={match[1]}
+                                  style={vscDarkPlus}
+                                  PreTag="div"
+                                  customStyle={{
+                                    margin: 0,
+                                    background: "#040d0e",
+                                    fontSize: "12px",
+                                  }}
+                                >
+                                  {raw}
+                                </Prism>
+                              </div>
+                            );
+                          },
+                        }}
+                      >
+                        {message.content}
+                      </ReactMarkdown>
+                    </div>
+
+                    {message.sources && message.sources.length > 0 && (
+                      <div className="repo-sources">
+                        {message.sources.map((ref, refIndex) => (
+                          <button
+                            type="button"
+                            className="repo-source-chip"
+                            key={`${ref.source}-${ref.start_line ?? "na"}-${refIndex}`}
+                            onClick={() => handleCitationClick(ref.source)}
+                            title="Highlight source file in sidebar"
+                          >
+                            {formatSource(ref)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })
             )}
+
+            {isQuerying && (
+              <div className="repo-thinking" role="status">
+                <Loader2
+                  size={14}
+                  className="loading-icon"
+                  aria-hidden="true"
+                />
+                <span>RETRIEVING CONTEXT &amp; SYNTHESIZING...</span>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
           </div>
 
           {displayedError && (
             <div className="repo-error-banner" role="alert">
               <AlertCircle size={15} aria-hidden="true" />
               <span>{displayedError}</span>
+              {sessionId && (
+                <button
+                  type="button"
+                  className="repo-error-dismiss"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss error"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
 
           <form className="repo-composer" onSubmit={handleSubmit}>
-            <input
-              type="text"
+            <textarea
+              ref={inputRef}
+              rows={2}
               className="repo-input"
               placeholder="Ask about files, functions, architecture..."
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={handleKeyDown}
               disabled={!sessionId || isQuerying}
             />
             <button
@@ -244,7 +542,11 @@ function RepositoryPage() {
               disabled={!sessionId || isQuerying || !question.trim()}
             >
               {isQuerying ? (
-                <Loader2 size={14} className="loading-icon" aria-hidden="true" />
+                <Loader2
+                  size={14}
+                  className="loading-icon"
+                  aria-hidden="true"
+                />
               ) : (
                 <Send size={14} aria-hidden="true" />
               )}

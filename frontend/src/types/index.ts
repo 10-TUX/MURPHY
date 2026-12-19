@@ -60,3 +60,23 @@ export interface HistoryMessage {
 export interface HistoryResponse {
   messages: HistoryMessage[];
 }
+
+/** Mirrors app/models/api_models.py:SessionSummary */
+export interface SessionSummary {
+  session_id: string;
+  source: string;
+  repository_name: string;
+  ready: boolean;
+}
+
+/** Mirrors app/models/api_models.py:SessionsResponse */
+export interface SessionsResponse {
+  sessions: SessionSummary[];
+}
+
+/** Mirrors app/models/api_models.py:DeleteSessionResponse */
+export interface DeleteSessionResponse {
+  status: string;
+  session_id: string;
+  message: string;
+}

@@ -1,5 +1,18 @@
+:root {
+  --crt-bg: #071213;
+  --crt-panel: rgba(5, 17, 19, 0.82);
+  --crt-border: rgba(181, 248, 213, 0.24);
+  --crt-border-strong: rgba(181, 248, 213, 0.55);
+  --crt-phosphor: #b5f8d5;
+  --crt-accent: #8edcb0;
+  --crt-text: #c6f5dc;
+  --crt-muted: #8da99a;
+  --crt-error: #ffb2a5;
+  --crt-font-mono: "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 * {
-  box-sizing:border-box;
+  box-sizing: border-box;
 }
 
 html,
@@ -8,14 +21,48 @@ body,
   margin: 0;
   min-height: 100%;
   width: 100%;
+  background: var(--crt-bg);
+  color: var(--crt-text);
+  font-family: var(--crt-font-mono);
+  -webkit-font-smoothing: antialiased;
 }
 
-body {
-  font-family:
-    Impact,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segos UI",
-    sans-serif;
+:focus-visible {
+  outline: 2px solid var(--crt-phosphor);
+  outline-offset: 2px;
+}
+
+/* Subtle phosphor scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(142, 220, 176, 0.35) rgba(5, 17, 19, 0.6);
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: rgba(5, 17, 19, 0.6);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(142, 220, 176, 0.32);
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(181, 248, 213, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

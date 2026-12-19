@@ -1,8 +1,10 @@
 import type {
+  DeleteSessionResponse,
   FilesResponse,
   HistoryResponse,
   QueryResponse,
   RepositoryUploadResponse,
+  SessionsResponse,
   StatusResponse,
 } from "../types";
 
@@ -36,6 +38,26 @@ export async function uploadRepository(
   if (!response.ok) {
     throw new Error(
       await parseErrorMessage(response, `Upload failed (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<RepositoryUploadResponse>;
+}
+
+export async function uploadLocalRepository(
+  repositoryPath: string,
+): Promise<RepositoryUploadResponse> {
+  const formData = new FormData();
+  formData.append("repository_path", repositoryPath.trim());
+
+  const response = await fetch(`${API_BASE_URL}/api/repo/upload`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Load failed (${response.status}).`),
     );
   }
 
@@ -107,4 +129,33 @@ export async function queryRepository(
   }
 
   return response.json() as Promise<QueryResponse>;
+}
+
+export async function listSessions(): Promise<SessionsResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/sessions`);
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Failed to list sessions (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<SessionsResponse>;
+}
+
+export async function deleteSession(
+  sessionId: string,
+): Promise<DeleteSessionResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/session?session_id=${encodeURIComponent(sessionId)}`,
+    { method: "DELETE" },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Failed to delete session (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<DeleteSessionResponse>;
 }
