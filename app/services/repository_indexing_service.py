@@ -4,6 +4,7 @@ Coordinates repository parsing, vector indexing, and RAG creation.
 """
 
 from pathlib import Path
+import tokenize
 
 from app.models.parsed_file import ParsedFile
 from app.parsers.generic_parser import GenericParser
@@ -53,11 +54,18 @@ class RepositoryIndexingService:
         relative_path = str(file_path.relative_to(repository_path))
 
         if file_path.suffix.lower() == ".py":
-            parser = self.python_parser
-        else:
-            parser = self.generic_parser
+            try:
+                return self.python_parser.parse(
+                    source_code=source_code,
+                    file_path=relative_path,
+                )
+            except (SyntaxError, tokenize.TokenError):
+                return self.generic_parser.parse(
+                    source_code=source_code,
+                    file_path=relative_path,
+                )
 
-        return parser.parse(
+        return self.generic_parser.parse(
             source_code=source_code,
             file_path=relative_path,
         )

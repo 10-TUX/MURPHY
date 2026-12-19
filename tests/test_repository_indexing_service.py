@@ -218,3 +218,22 @@ def test_build_rag_service_works_end_to_end(tmp_path):
     assert result.answer == ("The repository contains a Python application.")
 
     assert len(result.documents) > 0
+
+
+def test_parse_file_falls_back_to_generic_parser_on_python_syntax_error(tmp_path):
+    repository = tmp_path / "broken_repo"
+    repository.mkdir()
+    broken_file = repository / "broken.py"
+    broken_file.write_text("def broken_function() pass\n", encoding="utf-8")
+
+    service = RepositoryIndexingService()
+
+    parsed_file = service.parse_file(broken_file, repository)
+
+    assert isinstance(parsed_file, ParsedFile)
+    assert parsed_file.file_path == "broken.py"
+    assert parsed_file.language == "python"
+    assert parsed_file.content == "def broken_function() pass\n"
+    assert parsed_file.functions == []
+    assert parsed_file.classes == []
+
