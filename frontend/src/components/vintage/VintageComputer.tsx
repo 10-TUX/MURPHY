@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, Cpu, History, Monitor } from "lucide-react";
+import { Cpu, History, RotateCcw } from "lucide-react";
 import MurphyWordmark from "../common/MurphyWordmark";
 import RepositoryUpload from "../repository/RepositoryUpload";
-import Computer3D from "./Computer3D";
+import computerFront from "../../assets/murphy-crt-front.webp";
 import { getStatus, listSessions } from "../../services/api";
 import type { SessionSummary } from "../../types";
 import "./VintageComputer.css";
@@ -89,7 +89,7 @@ function FlaredFlourish({ flip = false }: { flip?: boolean }) {
 
 function VintageComputer({ onReplayIntro }: VintageComputerProps) {
   const navigate = useNavigate();
-  const [inspectMode, setInspectMode] = useState(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [isBusy, setIsBusy] = useState(false);
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">(
     "checking",
@@ -114,6 +114,27 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
       cancelled = true;
     };
   }, []);
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const nx = (event.clientX - rect.left) / rect.width - 0.5;
+    const ny = (event.clientY - rect.top) / rect.height - 0.5;
+    setTilt({
+      rx: Number((-ny * 4.5).toFixed(2)),
+      ry: Number((nx * 5.5).toFixed(2)),
+    });
+  };
+
+  const resetTilt = () => setTilt({ rx: 0, ry: 0 });
+
+  const focusUploader = () => {
+    const screen = document.querySelector<HTMLElement>(".hw-screen-overlay");
+    screen?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const target = screen?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]), [role="button"], button',
+    );
+    target?.focus();
+  };
 
   return (
     <main className="hw-page">
@@ -163,23 +184,16 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
         </div>
 
         <div className="hw-topbar-group hw-topbar-right">
-          <button
-            type="button"
-            className={`hw-inspect-toggle${inspectMode ? " is-active" : ""}`}
-            onClick={() => setInspectMode((prev) => !prev)}
-          >
-            {inspectMode ? (
-              <>
-                <Monitor size={13} aria-hidden="true" />
-                BACK TO SCREEN
-              </>
-            ) : (
-              <>
-                <Box size={13} aria-hidden="true" />
-                3D INSPECT
-              </>
-            )}
-          </button>
+          {onReplayIntro && (
+            <button
+              type="button"
+              className="hw-inspect-toggle"
+              onClick={onReplayIntro}
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              REPLAY INTRO
+            </button>
+          )}
         </div>
       </header>
 
@@ -254,22 +268,30 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
             </div>
           </aside>
 
-          {/* CENTER: Real Front-Facing 3D Translucent Computer + Screen UI */}
-          <div className="hw-computer-unit">
-            <div className="hw-computer-viewport">
-              <Computer3D inspectMode={inspectMode} isBusy={isBusy} />
+          {/* CENTER: Large Dead-Front Photorealistic Translucent Computer */}
+          <div
+            className="hw-computer-unit"
+            onPointerMove={handlePointerMove}
+            onPointerLeave={resetTilt}
+          >
+            <div
+              className={`hw-computer-frame${isBusy ? " is-busy" : ""}`}
+              style={{
+                transform: `perspective(1500px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+              }}
+            >
+              <img
+                src={computerFront}
+                alt="Dead-front translucent polycarbonate MURPHY CRT desktop computer with acid-lime cassette deck"
+                className="hw-computer-img"
+                draggable={false}
+              />
 
-              {!inspectMode && (
-                <div className="hw-screen-overlay">
-                  <RepositoryUpload onBusyChange={setIsBusy} />
-                </div>
-              )}
-
-              {inspectMode && (
-                <div className="hw-orbit-hint" role="status">
-                  DRAG TO ORBIT 360° · SCROLL TO ZOOM
-                </div>
-              )}
+              {/* Edge-to-edge interactive CRT screen UI aligned to measured bezel */}
+              <div className="hw-screen-overlay">
+                <div className="hw-screen-sheen" aria-hidden="true" />
+                <RepositoryUpload onBusyChange={setIsBusy} />
+              </div>
             </div>
           </div>
 
@@ -335,7 +357,9 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
         <div className="hw-footer-left">
           <span className="hw-badge-solid">XX1</span>
           <div className="hw-footer-meta">
-            <span>MFR - 00 RAG 00001 &nbsp; 2026 &nbsp; FASTAPI + GEMINI + FAISS</span>
+            <span>
+              MFR - 00 RAG 00001 &nbsp; 2026 &nbsp; FASTAPI + GEMINI + FAISS
+            </span>
             <span>IDENTIFICATION NUMBER - 06746MURPHY010TUX 64</span>
           </div>
         </div>
@@ -343,9 +367,9 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
         <button
           type="button"
           className="hw-trapezoid-cta"
-          onClick={() => setInspectMode((prev) => !prev)}
+          onClick={focusUploader}
         >
-          {inspectMode ? "----OPEN SCREEN----" : "----ORBIT 3D RIG----"}
+          ----LOAD CODEBASE----
         </button>
 
         <div className="hw-footer-right">
