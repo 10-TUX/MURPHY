@@ -1,14 +1,26 @@
 :root {
-  --crt-bg: #071213;
-  --crt-panel: rgba(5, 17, 19, 0.82);
-  --crt-border: rgba(181, 248, 213, 0.24);
-  --crt-border-strong: rgba(181, 248, 213, 0.55);
-  --crt-phosphor: #b5f8d5;
-  --crt-accent: #8edcb0;
-  --crt-text: #c6f5dc;
-  --crt-muted: #8da99a;
-  --crt-error: #ffb2a5;
-  --crt-font-mono: "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Unified Sage-Olive Y2K Hardware Theme */
+  --sage-bg: #949d7d;
+  --sage-bg-light: #a2ab8b;
+  --sage-bg-deep: #858e6f;
+  --sage-surface: #a4ad8d;
+  --sage-surface-soft: rgba(176, 184, 151, 0.56);
+  --ink: #171a16;
+  --ink-muted: #393f34;
+  --ink-subtle: rgba(23, 26, 22, 0.28);
+  --lime: #8ab824;
+  --lime-bright: #a6d62a;
+  --lime-tint: rgba(138, 184, 36, 0.22);
+  --orange: #e8561e;
+  --orange-hover: #f56831;
+  --code-bg: #161915;
+  --code-fg: #dbe6c0;
+  --danger: #9e2a17;
+  --danger-bg: rgba(232, 86, 30, 0.14);
+
+  --font-display: "Arial Narrow", "Impact", "Helvetica Neue", Arial, sans-serif;
+  --font-ui: "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
@@ -21,21 +33,33 @@ body,
   margin: 0;
   min-height: 100%;
   width: 100%;
-  background: var(--crt-bg);
-  color: var(--crt-text);
-  font-family: var(--crt-font-mono);
+  background: var(--sage-bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
 :focus-visible {
-  outline: 2px solid var(--crt-phosphor);
+  outline: 2px solid var(--orange);
   outline-offset: 2px;
 }
 
-/* Subtle phosphor scrollbars */
+/* Tactile sage grain texture overlay reusable across pages */
+.grain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.88'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
+/* Minimal industrial scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(142, 220, 176, 0.35) rgba(5, 17, 19, 0.6);
+  scrollbar-color: rgba(23, 26, 22, 0.42) rgba(23, 26, 22, 0.08);
 }
 
 *::-webkit-scrollbar {
@@ -44,16 +68,16 @@ body,
 }
 
 *::-webkit-scrollbar-track {
-  background: rgba(5, 17, 19, 0.6);
+  background: rgba(23, 26, 22, 0.08);
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(142, 220, 176, 0.32);
-  border-radius: 4px;
+  background: rgba(23, 26, 22, 0.36);
+  border-radius: 2px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(181, 248, 213, 0.55);
+  background: rgba(23, 26, 22, 0.58);
 }
 
 @media (prefers-reduced-motion: reduce) {

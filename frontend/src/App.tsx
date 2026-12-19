@@ -19,9 +19,10 @@ function App() {
                     minHeight: "100vh",
                     display: "grid",
                     placeItems: "center",
-                    background: "#071213",
-                    color: "#b5f8d5",
+                    background: "#949d7d",
+                    color: "#171a16",
                     fontFamily: '"Courier New", monospace',
+                    fontWeight: 700,
                     letterSpacing: "0.14em",
                     fontSize: "12px",
                   }}

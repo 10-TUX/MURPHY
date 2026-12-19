@@ -25,7 +25,7 @@ function HomePage() {
 
   return (
     <>
-      <VintageComputer />
+      <VintageComputer onReplayIntro={() => setShowIntro(true)} />
 
       {showIntro && <MurphyIntro onComplete={handleIntroComplete} />}
 
@@ -34,25 +34,7 @@ function HomePage() {
           type="button"
           onClick={() => setShowIntro(true)}
           title="Replay MURPHY intro animation"
-          style={{
-            position: "fixed",
-            right: "16px",
-            bottom: "14px",
-            zIndex: 50,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "6px 10px",
-            fontFamily: '"Courier New", monospace',
-            fontSize: "10px",
-            fontWeight: 700,
-            letterSpacing: "0.08em",
-            color: "#8da99a",
-            background: "rgba(5, 17, 19, 0.72)",
-            border: "1px solid rgba(142, 220, 176, 0.28)",
-            borderRadius: "3px",
-            cursor: "pointer",
-          }}
+          className="hw-intro-replay"
         >
           <RotateCcw size={11} aria-hidden="true" />
           INTRO

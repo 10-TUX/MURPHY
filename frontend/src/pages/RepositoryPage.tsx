@@ -35,6 +35,7 @@ import {
   getStatus,
   queryRepository,
 } from "../services/api";
+import MurphyWordmark from "../components/common/MurphyWordmark";
 import type {
   FileMetadata,
   HistoryMessage,
@@ -265,10 +266,11 @@ function RepositoryPage() {
 
   return (
     <main className="repo-shell">
+      <div className="grain-layer" aria-hidden="true" />
       <header className="repo-header">
         <div className="repo-header-left">
-          <Link to="/" className="repo-brand">
-            M U R P H Y
+          <Link to="/" className="repo-brand-link" aria-label="MURPHY Home">
+            <MurphyWordmark className="repo-wordmark" compact />
           </Link>
           <span
             className={`repo-status-badge${displayedHasError ? " is-error" : ""}`}
@@ -459,7 +461,7 @@ function RepositoryPage() {
                                   PreTag="div"
                                   customStyle={{
                                     margin: 0,
-                                    background: "#040d0e",
+                                    background: "#161915",
                                     fontSize: "12px",
                                   }}
                                 >
