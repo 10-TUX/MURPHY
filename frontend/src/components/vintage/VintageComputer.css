@@ -1,0 +1,1076 @@
+/* =========================================
+   MURPHY — VINTAGE COMPUTER
+   CRT monitor + retro computer chassis
+========================================= */
+
+.vintage-desktop {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 20px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 40%, #242a32 0%, #111318 70%);
+  color: #d8e0d0;
+  font-family: "Courier New", monospace;
+}
+
+.computer {
+  position: relative;
+  width: min(900px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  isolation: isolate;
+}
+
+/* =========================================
+   CRT MONITOR
+========================================= */
+
+.crt-monitor {
+  position: relative;
+  z-index: 2;
+  width: 88%;
+  padding: 22px 22px 0;
+  border: 2px solid #d0c9b9;
+  border-radius: 24px 24px 18px 18px;
+  background: linear-gradient(
+    145deg,
+    #f2ecdc 0%,
+    #d8d1c1 40%,
+    #b9b3a7 100%
+  );
+  box-shadow:
+    0 20px 40px #0008,
+    inset 0 2px 3px #fff,
+    inset 0 -5px 8px #918b80;
+}
+
+/* Inner monitor bezel */
+
+.monitor-bezel {
+  position: relative;
+  padding: 15px;
+  border: 3px solid #aaa397;
+  border-radius: 19px 19px 12px 12px;
+  background: linear-gradient(
+    135deg,
+    #a19a8f,
+    #d0c9bd 45%,
+    #8d877e
+  );
+  box-shadow:
+    inset 0 3px 8px #0007,
+    0 2px 2px #fff8;
+}
+
+/* =========================================
+   CRT SCREEN
+========================================= */
+
+.crt-screen {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-height: 440px;
+  overflow: hidden;
+  border: 2px solid #171d23;
+  border-radius: 48px 48px 35px 35px / 35px 35px 25px 25px;
+
+  background:
+    radial-gradient(
+      ellipse at center,
+      #293b40 0%,
+      #17272d 58%,
+      #090f14 100%
+    );
+
+  box-shadow:
+    inset 0 0 30px #000,
+    inset 0 0 80px #0009,
+    0 0 3px #000;
+}
+
+/* Screen grain */
+
+.crt-noise {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.12;
+
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E");
+  background-size: 150px 150px;
+
+  animation: staticNoise 180ms steps(3, end) infinite;
+}
+
+/* =========================================
+   THE SCANLINE
+   Travels from bottom to top
+========================================= */
+
+.crt-scanline {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 3;
+
+  width: 100%;
+  height: 5px;
+
+  pointer-events: none;
+
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    #b9ffef55,
+    #d8fff0,
+    #b9ffef55,
+    transparent
+  );
+
+  box-shadow:
+    0 0 8px #b9ffef66,
+    0 0 20px #b9ffef33;
+
+  animation: scanUp 5s linear infinite;
+}
+
+/* Faint horizontal CRT refresh lines */
+
+.crt-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    #00000035 4px,
+    #00000035 5px
+  );
+}
+
+/* Screen glow */
+
+.crt-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    #00000025 100%
+  );
+}
+
+/* =========================================
+   CONTENT DISPLAYED ON CRT
+========================================= */
+
+.crt-content {
+  position: relative;
+  z-index: 5;
+
+  min-height: 440px;
+  padding: 32px 28px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  text-align: center;
+
+  color: #b5f8d5;
+  text-shadow: 0 0 8px #8effc477;
+}
+
+.crt-brand {
+  margin-bottom: 8px;
+
+  font-size: clamp(26px, 4vw, 43px);
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+.crt-subtitle {
+  font-size: 11px;
+  letter-spacing: 0.23em;
+  opacity: 0.8;
+}
+
+.crt-divider {
+  width: 70%;
+  height: 1px;
+  margin: 24px 0;
+
+  background: #b5f8d566;
+  box-shadow: 0 0 8px #8effc477;
+}
+
+.crt-prompt {
+  margin: 0 0 24px;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+
+/* CRT glass reflection */
+
+.crt-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+
+  pointer-events: none;
+
+  background: linear-gradient(
+    125deg,
+    #ffffff0c 0%,
+    transparent 24%,
+    transparent 76%,
+    #ffffff05 100%
+  );
+}
+
+/* =========================================
+   MONITOR LOWER PANEL
+========================================= */
+
+.monitor-controls {
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 10px 12px;
+}
+
+.monitor-vent {
+  width: 120px;
+  height: 40px;
+
+  background: repeating-linear-gradient(
+    to right,
+    #8d877c 0px,
+    #8d877c 3px,
+    transparent 3px,
+    transparent 9px
+  );
+}
+
+.monitor-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  color: #5c574f;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.power-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+
+  background: #79dca4;
+  box-shadow: 0 0 7px #79dca4;
+
+  animation: powerPulse 3s ease-in-out infinite;
+}
+
+.monitor-button {
+  width: 38px;
+  height: 32px;
+
+  display: grid;
+  place-items: center;
+
+  border: 2px solid #aaa397;
+  border-radius: 4px;
+
+  color: #625c52;
+  font-size: 20px;
+
+  box-shadow:
+    inset 0 1px 2px #fff,
+    0 1px 2px #777;
+}
+
+/* =========================================
+   COMPUTER TOWER
+========================================= */
+
+.computer-tower {
+  position: relative;
+  z-index: 1;
+
+  width: 94%;
+  min-height: 155px;
+  margin-top: -2px;
+  padding: 22px 28px;
+
+  display: flex;
+  align-items: center;
+  gap: 28px;
+
+  border: 2px solid #c9c2b5;
+  border-radius: 4px 4px 16px 16px;
+
+  background: linear-gradient(
+    110deg,
+    #eee8d9,
+    #d7d0c1 50%,
+    #bcb5a9
+  );
+
+  box-shadow:
+    0 10px 15px #0007,
+    inset 0 2px 3px #fff;
+}
+
+.tower-vents {
+  display: flex;
+  gap: 5px;
+  height: 80px;
+}
+
+.tower-vents span {
+  width: 5px;
+  height: 100%;
+  border-radius: 2px;
+
+  background: linear-gradient(
+    to right,
+    #777166,
+    #b7b0a2,
+    #f4edde
+  );
+}
+
+.tower-drive {
+  position: relative;
+  flex: 1;
+
+  height: 62px;
+  padding: 12px;
+
+  border: 3px solid #aaa295;
+  border-radius: 5px;
+
+  background: linear-gradient(
+    180deg,
+    #292b2a,
+    #121413
+  );
+}
+
+.drive-slot {
+  height: 8px;
+  margin-top: 6px;
+
+  border-radius: 3px;
+  background: #050606;
+  box-shadow: inset 0 1px 3px #000;
+}
+
+.drive-led {
+  position: absolute;
+  top: 12px;
+  right: 15px;
+
+  width: 5px;
+  height: 5px;
+
+  border-radius: 50%;
+  background: #e15e4e;
+
+  box-shadow: 0 0 5px #e15e4e;
+}
+
+.tower-lower {
+  position: absolute;
+  right: 20px;
+  bottom: 8px;
+
+  display: flex;
+  gap: 12px;
+
+  color: #777064;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+}
+
+/* =========================================
+   RETRO KEYBOARD
+========================================= */
+
+.retro-keyboard {
+  position: relative;
+  z-index: 3;
+
+  width: 88%;
+  margin-top: 8px;
+  padding: 12px 16px;
+
+  border: 2px solid #d0c9b9;
+  border-radius: 6px 6px 14px 14px;
+
+  background: linear-gradient(
+    180deg,
+    #eee8dc,
+    #c7c0b3
+  );
+
+  box-shadow:
+    0 8px 0 #aaa294,
+    0 13px 15px #0005,
+    inset 0 2px 2px #fff;
+}
+
+.keyboard-row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.keyboard-key {
+  flex: 1;
+  height: 13px;
+  max-width: 38px;
+
+  border-radius: 3px;
+  border: 1px solid #b6afa3;
+
+  background: linear-gradient(
+    180deg,
+    #faf5e9,
+    #d4cdbf
+  );
+
+  box-shadow: 0 2px 0 #aaa294;
+}
+
+.keyboard-row:last-child .keyboard-key:nth-child(5) {
+  flex: 3;
+  max-width: 130px;
+}
+
+.computer-shadow {
+  position: absolute;
+  bottom: -28px;
+
+  width: 80%;
+  height: 28px;
+
+  border-radius: 50%;
+  background: #0007;
+  filter: blur(18px);
+  z-index: -1;
+}
+
+/* =========================================
+   ANIMATIONS
+========================================= */
+
+@keyframes scanUp {
+  from {
+    top: 100%;
+  }
+
+  to {
+    top: -5px;
+  }
+}
+
+@keyframes staticNoise {
+  0% {
+    transform: translate(0, 0);
+  }
+
+  25% {
+    transform: translate(-2%, 1%);
+  }
+
+  50% {
+    transform: translate(1%, -2%);
+  }
+
+  75% {
+    transform: translate(2%, 1%);
+  }
+
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes powerPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* =========================================
+   RESPONSIVE LAYOUT
+========================================= */
+
+@media (max-width: 640px) {
+  .vintage-desktop {
+    padding: 28px 10px;
+  }
+
+  .crt-monitor {
+    width: 100%;
+    padding: 10px 10px 0;
+  }
+
+  .monitor-bezel {
+    padding: 7px;
+  }
+
+  .crt-screen {
+    min-height: 480px;
+    border-radius: 25px;
+  }
+
+  .crt-content {
+    min-height: 480px;
+    padding: 24px 12px;
+  }
+
+  .crt-brand {
+    font-size: 27px;
+  }
+
+  .crt-subtitle {
+    font-size: 9px;
+  }
+
+  .computer-tower {
+    width: 96%;
+    min-height: 120px;
+    padding: 16px 12px;
+    gap: 12px;
+  }
+
+  .tower-vents {
+    gap: 3px;
+    height: 55px;
+  }
+
+  .tower-vents span {
+    width: 3px;
+  }
+
+  .monitor-vent {
+    width: 75px;
+  }
+
+  .retro-keyboard {
+    width: 96%;
+    padding: 8px;
+  }
+
+  .keyboard-row {
+    gap: 3px;
+  }
+
+  .keyboard-key {
+    height: 10px;
+  }
+}
+
+/* Respect reduced-motion preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  .crt-scanline,
+  .crt-noise,
+  .power-led {
+    animation: none;
+  }
+}
+
+/* =========================================
+   MURPHY — CRT UPLOAD INTERFACE
+========================================= */
+
+/* Upload container */
+.crt-content section {
+  width: 100%;
+  max-width: 560px;
+  color: #b5f8d5;
+  text-shadow: none;
+}
+
+/* Repository drop zone */
+.crt-content section > div:first-child {
+  background: rgba(8, 20, 23, 0.78) !important;
+  border: 1px dashed #8effc477 !important;
+  border-radius: 8px !important;
+  color: #b5f8d5 !important;
+  transition: background 200ms ease, border-color 200ms ease;
+}
+
+/* Drop zone heading */
+.crt-content section h2 {
+  color: #b5f8d5;
+  font-family: "Courier New", monospace;
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 8px #8effc433;
+}
+
+/* Drop zone description */
+.crt-content section p {
+  color: #9dcab6;
+  font-family: "Courier New", monospace;
+  font-size: 12px;
+  text-shadow: none;
+}
+
+/* Selected ZIP file panel */
+.crt-content section > div:not(:first-child) {
+  background: #152621 !important;
+  border: 1px solid #8effc444 !important;
+  border-radius: 6px !important;
+  color: #b5f8d5 !important;
+}
+
+/* Action buttons */
+.crt-content section button {
+  background: #b5f8d5;
+  color: #102019;
+  border: 1px solid #b5f8d5;
+  border-radius: 4px;
+  font-family: "Courier New", monospace;
+  font-weight: bold;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.crt-content section button:hover {
+  background: #d5ffe6;
+  box-shadow: 0 0 12px #8effc444;
+}
+
+/* Drag-and-drop hover */
+.crt-content section > div:first-child:hover {
+  background: rgba(20, 45, 39, 0.92) !important;
+  border-color: #b5f8d5 !important;
+}
+
+/* Mobile spacing */
+@media (max-width: 640px) {
+  .crt-content section h2 {
+    font-size: 15px;
+  }
+
+  .crt-content section p {
+    font-size: 11px;
+  }
+}
+
+/* =========================================
+   CRT POWER-ON SEQUENCE
+========================================= */
+
+.crt-powered-on {
+  animation: crtPowerOn 1.2s ease-out both;
+  transform-origin: center;
+}
+
+@keyframes crtPowerOn {
+  0% {
+    opacity: 0;
+    filter: brightness(4);
+    transform: scaleY(0.015);
+  }
+
+  35% {
+    opacity: 1;
+    filter: brightness(2.5);
+    transform: scaleY(0.04);
+  }
+
+  65% {
+    filter: brightness(1.5);
+    transform: scaleY(1.015);
+  }
+
+  100% {
+    filter: brightness(1);
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crt-powered-on {
+    animation: none;
+  }
+}
+
+/* =========================================
+   AUTHENTIC CRT SIGNAL EFFECTS
+========================================= */
+
+/* Subtle screen brightness fluctuations */
+.crt-screen {
+  animation:
+    crtPowerOn 1.2s ease-out both,
+    crtFlicker 7s linear 1.2s infinite;
+}
+
+/* Occasional brightness dips */
+@keyframes crtFlicker {
+  0%, 18%, 20%, 53%, 55%, 100% {
+    filter: brightness(1);
+  }
+
+  19% {
+    filter: brightness(0.94);
+  }
+
+  54% {
+    filter: brightness(0.97);
+  }
+
+  72% {
+    filter: brightness(1.02);
+  }
+}
+
+/* Occasional horizontal signal interference */
+.crt-screen .crt-noise {
+  animation:
+    staticNoise 180ms steps(3, end) infinite,
+    signalInterference 11s steps(1, end) infinite;
+}
+
+@keyframes signalInterference {
+  0%, 72%, 74%, 100% {
+    opacity: 0.12;
+    transform: translate(0, 0);
+  }
+
+  73% {
+    opacity: 0.28;
+    transform: translateX(2px);
+  }
+}
+
+/* Soft phosphor glow */
+.crt-content {
+  animation: phosphorGlow 4s ease-in-out infinite;
+}
+
+@keyframes phosphorGlow {
+  0%, 100% {
+    text-shadow: 0 0 8px #8effc477;
+  }
+
+  50% {
+    text-shadow: 0 0 11px #8effc499;
+  }
+}
+
+/* =========================================
+   MURPHY — REFINED CRT TERMINAL
+========================================= */
+
+.repository-terminal {
+  width: min(100%, 560px);
+  margin: 24px auto 0;
+  padding: 0;
+  text-align: left;
+  color: #c6f5dc;
+  font-family: "Courier New", monospace;
+  text-shadow: none;
+}
+
+/* Terminal header */
+
+.terminal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+.terminal-heading-label {
+  color: #c6f5dc;
+  opacity: 0.85;
+}
+
+.terminal-heading-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #8edcb0;
+  white-space: nowrap;
+}
+
+.terminal-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8edcb0;
+  box-shadow: 0 0 7px #8edcb088;
+}
+
+/* Upload panel */
+
+.repository-dropzone {
+  width: 100%;
+  min-height: 190px;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+
+  color: #c6f5dc;
+  font-family: inherit;
+  text-align: center;
+
+  background: rgba(5, 17, 19, 0.48);
+  border: 1px dashed rgba(160, 226, 194, 0.4);
+  border-radius: 5px;
+
+  cursor: pointer;
+
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.repository-dropzone:hover,
+.repository-dropzone.is-dragging {
+  background: rgba(39, 88, 69, 0.2);
+  border-color: #b5f8d5;
+  box-shadow: inset 0 0 22px rgba(142, 220, 176, 0.06);
+}
+
+.repository-dropzone.has-file {
+  border-style: solid;
+  border-color: rgba(142, 220, 176, 0.7);
+}
+
+.upload-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+
+  color: #b5f8d5;
+  border: 1px solid rgba(181, 248, 213, 0.28);
+  border-radius: 50%;
+
+  filter: drop-shadow(0 0 5px rgba(142, 220, 176, 0.16));
+}
+
+.upload-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.upload-description {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #a9cdbc;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.upload-browse {
+  margin-top: 3px;
+  padding: 8px 12px;
+
+  border: 1px solid rgba(181, 248, 213, 0.3);
+  border-radius: 3px;
+
+  color: #b5f8d5;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+/* Footer */
+
+.terminal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+
+  margin-top: 10px;
+  color: #8da99a;
+  font-size: 9px;
+  letter-spacing: 0.07em;
+}
+
+/* Selected archive */
+
+.repository-selected {
+  margin-top: 14px;
+  padding: 12px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  border: 1px solid rgba(181, 248, 213, 0.25);
+  border-radius: 4px;
+  background: rgba(5, 17, 19, 0.55);
+}
+
+.selected-file-info {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #b5f8d5;
+}
+
+.selected-file-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.selected-file-name {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.selected-file-size {
+  color: #8da99a;
+  font-size: 10px;
+}
+
+/* Analyze button */
+
+.analyze-button {
+  min-height: 42px;
+  padding: 10px 14px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  background: #b5f8d5;
+  color: #10251b;
+  border: 1px solid #b5f8d5;
+  border-radius: 3px;
+
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+
+  cursor: pointer;
+}
+
+.analyze-button:hover:not(:disabled) {
+  background: #d5ffe6;
+  box-shadow: 0 0 12px rgba(181, 248, 213, 0.2);
+}
+
+.analyze-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.loading-icon {
+  animation: terminalSpinner 1s linear infinite;
+}
+
+@keyframes terminalSpinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Success and error messages */
+
+.terminal-message {
+  margin-top: 12px;
+  padding: 11px;
+
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+
+  background: rgba(5, 17, 19, 0.6);
+  border: 1px solid;
+  border-radius: 3px;
+}
+
+.error-message {
+  color: #ffb2a5;
+  border-color: rgba(255, 178, 165, 0.35);
+}
+
+.success-message {
+  color: #b5f8d5;
+  border-color: rgba(181, 248, 213, 0.35);
+}
+
+/* Keep the terminal inside the CRT on small screens */
+
+@media (max-width: 640px) {
+  .repository-terminal {
+    margin-top: 18px;
+  }
+
+  .terminal-heading {
+    font-size: 9px;
+  }
+
+  .repository-dropzone {
+    min-height: 165px;
+    padding: 18px 10px;
+  }
+
+  .upload-title {
+    font-size: 14px;
+  }
+
+  .upload-description {
+    font-size: 11px;
+  }
+
+  .terminal-footer {
+    font-size: 8px;
+  }
+}
