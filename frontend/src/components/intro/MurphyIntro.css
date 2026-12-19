@@ -1,0 +1,500 @@
+/* =========================================
+   MURPHY — RETRO STATIC TV INTRO SPLASH
+   Sage technical viewfinder + Y2K wordmark
+   → analog static burst → CRT collapse
+========================================= */
+
+.murphy-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+
+.intro-void {
+  position: absolute;
+  inset: 0;
+  background: #060908;
+  transition: opacity 280ms ease;
+}
+
+/* Main olive-sage canvas matching reference (#949d7d) */
+.intro-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at center,
+    #9ba483 0%,
+    #949d7d 58%,
+    #868f70 100%
+  );
+  transform-origin: center center;
+  will-change: transform, filter, opacity;
+}
+
+/* Fine film/paper grain texture */
+.intro-grain {
+  position: absolute;
+  inset: -10%;
+  pointer-events: none;
+  opacity: 0.24;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.9'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  animation: introGrainShift 240ms steps(4, end) infinite;
+}
+
+/* Faint CRT horizontal scanlines */
+.intro-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    rgba(23, 26, 22, 0.25) 4px
+  );
+}
+
+/* Heavy analog static noise (hidden until `static` phase) */
+.intro-static-burst {
+  position: absolute;
+  inset: -15%;
+  pointer-events: none;
+  opacity: 0;
+  background-image:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.35' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)' opacity='1'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(0, 0, 0, 0.4) 2px,
+      transparent 5px
+    );
+  background-size: 260px 260px, 100% 100%;
+  mix-blend-mode: hard-light;
+}
+
+.intro-hum-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  top: -20%;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(10, 12, 10, 0.65),
+    rgba(235, 245, 225, 0.35),
+    transparent
+  );
+}
+
+/* =========================================
+   4-CORNER TECHNICAL VIEWFINDER FRAME
+========================================= */
+
+.intro-corner {
+  position: absolute;
+  width: clamp(160px, 24vw, 310px);
+  height: clamp(170px, 31vh, 330px);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.intro-corner-tl {
+  top: clamp(12px, 2.2vh, 24px);
+  left: clamp(12px, 2vw, 24px);
+}
+
+.intro-corner-tr {
+  top: clamp(12px, 2.2vh, 24px);
+  right: clamp(12px, 2vw, 24px);
+}
+
+.intro-corner-bl {
+  bottom: clamp(12px, 2.2vh, 24px);
+  left: clamp(12px, 2vw, 24px);
+}
+
+.intro-corner-br {
+  bottom: clamp(12px, 2.2vh, 24px);
+  right: clamp(12px, 2vw, 24px);
+}
+
+.intro-corner-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Technical coordinate readouts (upright in every corner) */
+.intro-coord {
+  position: absolute;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-size: clamp(9px, 0.9vw, 12px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #171a16;
+  line-height: 1;
+}
+
+/* 88.2 sits tucked beneath top tick / above bottom tick */
+.intro-corner-tl .intro-coord-h {
+  top: 10.5%;
+  left: 56.9%;
+  transform: translateX(-50%);
+}
+
+.intro-corner-tr .intro-coord-h {
+  top: 10.5%;
+  right: 56.9%;
+  transform: translateX(50%);
+}
+
+.intro-corner-bl .intro-coord-h {
+  bottom: 10.5%;
+  left: 56.9%;
+  transform: translateX(-50%);
+}
+
+.intro-corner-br .intro-coord-h {
+  bottom: 10.5%;
+  right: 56.9%;
+  transform: translateX(50%);
+}
+
+/* 134.22 sits beside the vertical thick capsule tick */
+.intro-corner-tl .intro-coord-v {
+  top: 35%;
+  left: 11.5%;
+  transform: translateY(-50%);
+}
+
+.intro-corner-tr .intro-coord-v {
+  top: 35%;
+  right: 11.5%;
+  transform: translateY(-50%);
+}
+
+.intro-corner-bl .intro-coord-v {
+  bottom: 35%;
+  left: 11.5%;
+  transform: translateY(50%);
+}
+
+.intro-corner-br .intro-coord-v {
+  bottom: 35%;
+  right: 11.5%;
+  transform: translateY(50%);
+}
+
+/* =========================================
+   CENTER MURPHY WORDMARK
+========================================= */
+
+.intro-center {
+  position: relative;
+  z-index: 3;
+  width: min(82vw, 760px);
+  padding: 0 12px;
+}
+
+.intro-wordmark {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 2px 0 rgba(23, 26, 22, 0.14));
+}
+
+.intro-collapse-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%) scaleX(0);
+  background: #f2ffe8;
+  box-shadow:
+    0 0 18px #ffffff,
+    0 0 42px #d8ffb8;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.intro-poweroff-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f6fff0;
+  box-shadow:
+    0 0 20px #ffffff,
+    0 0 48px #c6f5dc;
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.intro-skip-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 14px;
+  z-index: 15;
+  padding: 5px 10px;
+  font-family: "Courier New", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #171a16;
+  background: rgba(148, 157, 125, 0.72);
+  border: 1px solid rgba(23, 26, 22, 0.55);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.intro-skip-btn:hover {
+  background: rgba(23, 26, 22, 0.14);
+}
+
+/* =========================================
+   ANIMATION PHASES
+========================================= */
+
+.phase-enter .intro-corner {
+  animation: cornerSnap 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.phase-enter .intro-center {
+  animation: wordmarkPunch 680ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+
+.phase-enter .intro-spheres circle {
+  animation: spherePop 460ms ease-out 340ms both;
+}
+
+.phase-hold .intro-center {
+  animation: microTracking 1.4s steps(4, end) infinite;
+}
+
+.phase-hold .intro-coord {
+  animation: coordPulse 1.4s steps(2, end) infinite;
+}
+
+/* Heavy old TV static burst */
+.phase-static .intro-screen {
+  animation: tvStaticShake 420ms steps(6, end) infinite;
+}
+
+.phase-static .intro-static-burst {
+  opacity: 0.92;
+  animation: staticSnow 110ms steps(4, end) infinite;
+}
+
+.phase-static .intro-hum-bar {
+  opacity: 1;
+  animation: humBarSweep 420ms linear infinite;
+}
+
+.phase-static .intro-center {
+  animation: logoGlitchTear 180ms steps(3, end) infinite;
+}
+
+.phase-static .intro-skip-btn {
+  opacity: 0;
+}
+
+/* Classic CRT television power-off collapse */
+.phase-poweroff .intro-static-burst {
+  opacity: 0.85;
+  animation: staticSnow 80ms steps(3, end) infinite;
+}
+
+.phase-poweroff .intro-screen {
+  animation: crtOffCollapse 540ms cubic-bezier(0.55, 0.05, 0.68, 0.19) forwards;
+}
+
+.phase-poweroff .intro-collapse-line {
+  animation: collapseLineFlash 540ms ease-out forwards;
+}
+
+.phase-poweroff .intro-poweroff-dot {
+  animation: poweroffDot 560ms ease-out forwards;
+}
+
+.phase-poweroff .intro-void {
+  animation: voidFadeOut 600ms ease-out 260ms forwards;
+}
+
+.phase-poweroff .intro-skip-btn {
+  opacity: 0;
+}
+
+/* =========================================
+   KEYFRAMES
+========================================= */
+
+@keyframes introGrainShift {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-2%, 1%); }
+  50% { transform: translate(1%, -2%); }
+  75% { transform: translate(2%, 2%); }
+  100% { transform: translate(-1%, -1%); }
+}
+
+@keyframes cornerSnap {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes wordmarkPunch {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(8px);
+    filter: contrast(1.4) brightness(1.1);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: contrast(1) brightness(1);
+  }
+}
+
+@keyframes spherePop {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes microTracking {
+  0%, 92%, 100% {
+    transform: translateX(0);
+  }
+  94% {
+    transform: translateX(-2px);
+  }
+  96% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes coordPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+
+@keyframes staticSnow {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-5%, 4%); }
+  50% { transform: translate(4%, -6%); }
+  75% { transform: translate(-3%, -4%); }
+  100% { transform: translate(5%, 5%); }
+}
+
+@keyframes humBarSweep {
+  0% { top: -20%; }
+  100% { top: 105%; }
+}
+
+@keyframes tvStaticShake {
+  0% { filter: contrast(1.2) grayscale(0.2); transform: translateX(0); }
+  20% { filter: contrast(1.8) grayscale(0.7) brightness(1.15); transform: translateX(-6px) skewX(-2deg); }
+  45% { filter: contrast(2.2) grayscale(1) brightness(0.85); transform: translateX(5px) skewX(3deg); }
+  70% { filter: contrast(2) grayscale(0.8) brightness(1.3); transform: translateX(-4px); }
+  100% { filter: contrast(2.4) grayscale(1) brightness(1.2); transform: translateX(2px); }
+}
+
+@keyframes logoGlitchTear {
+  0% { transform: translate(0, 0); opacity: 1; }
+  33% { transform: translate(-10px, 2px) skewX(-6deg); opacity: 0.78; }
+  66% { transform: translate(8px, -2px) skewX(5deg); opacity: 0.9; }
+  100% { transform: translate(-3px, 1px); opacity: 0.6; }
+}
+
+@keyframes crtOffCollapse {
+  0% {
+    transform: scale(1, 1);
+    filter: contrast(2.2) grayscale(1) brightness(1.4);
+    opacity: 1;
+  }
+  42% {
+    transform: scale(1.06, 0.014);
+    filter: brightness(3.2) contrast(2) grayscale(1);
+    opacity: 1;
+  }
+  74% {
+    transform: scale(0.02, 0.01);
+    filter: brightness(4) grayscale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes collapseLineFlash {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(1);
+  }
+  38% {
+    opacity: 1;
+    transform: translateY(-50%) scaleX(1);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(-50%) scaleX(0.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(0);
+  }
+}
+
+@keyframes poweroffDot {
+  0%, 40% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.4);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0);
+  }
+}
+
+@keyframes voidFadeOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
