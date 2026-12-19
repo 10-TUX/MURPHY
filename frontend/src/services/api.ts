@@ -1,43 +1,110 @@
-const API_BASE_URL = "http://localhost:8000";
+import type {
+  FilesResponse,
+  HistoryResponse,
+  QueryResponse,
+  RepositoryUploadResponse,
+  StatusResponse,
+} from "../types";
 
-export interface UploadRepositoryResponse {
-  status: string;
-  source: string;
-  repository_path: string;
-  session_id: string;
-  filename?: string;
-  file_count?: number;
-  files?: string[];
-  message: string;
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000"
+).replace(/\/+$/, "");
+
+async function parseErrorMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const error = (await response.json()) as { detail?: string };
+    return error.detail ?? fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export async function uploadRepository(
   file: File,
-): Promise<UploadRepositoryResponse> {
+): Promise<RepositoryUploadResponse> {
   const formData = new FormData();
-
   formData.append("file", file);
 
+  const response = await fetch(`${API_BASE_URL}/api/repo/upload`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Upload failed (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<RepositoryUploadResponse>;
+}
+
+export async function getStatus(sessionId?: string): Promise<StatusResponse> {
+  const query = sessionId
+    ? `?session_id=${encodeURIComponent(sessionId)}`
+    : "";
+  const response = await fetch(`${API_BASE_URL}/api/status${query}`);
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Status check failed (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<StatusResponse>;
+}
+
+export async function getFiles(sessionId: string): Promise<FilesResponse> {
   const response = await fetch(
-    `${API_BASE_URL}/api/repo/upload`,
+    `${API_BASE_URL}/api/files?session_id=${encodeURIComponent(sessionId)}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Failed to load files (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<FilesResponse>;
+}
+
+export async function getHistory(sessionId: string): Promise<HistoryResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/history?session_id=${encodeURIComponent(sessionId)}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Failed to load history (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<HistoryResponse>;
+}
+
+export async function queryRepository(
+  sessionId: string,
+  question: string,
+): Promise<QueryResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/query?session_id=${encodeURIComponent(sessionId)}`,
     {
       method: "POST",
-      body: formData,
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ question }),
     },
   );
 
   if (!response.ok) {
-    let message = `Upload failed (${response.status}).`;
-
-    try {
-      const error = await response.json();
-      message = error.detail ?? message;
-    } catch {
-      // Keep the default error message.
-    }
-
-    throw new Error(message);
+    throw new Error(
+      await parseErrorMessage(response, `Query failed (${response.status}).`),
+    );
   }
 
-  return response.json();
+  return response.json() as Promise<QueryResponse>;
 }

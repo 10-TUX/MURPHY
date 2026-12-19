@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,6 +17,7 @@ function formatFileSize(bytes: number): string {
 
 function RepositoryUpload() {
   const inputRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -50,6 +52,10 @@ function RepositoryUpload() {
 
       setSuccess(
         result.message || "Repository uploaded successfully.",
+      );
+      navigate(
+        `/repository?session=${encodeURIComponent(result.session_id)}`,
+        { state: { upload: result } },
       );
     } catch (uploadError) {
       const message =
