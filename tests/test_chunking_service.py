@@ -99,3 +99,22 @@ def test_large_file_creates_multiple_chunks():
 
     assert len(chunks) > 1
     assert all(len(chunk.page_content) <= 1000 for chunk in chunks)
+
+
+def test_create_splitter_maps_javascript_and_typescript_names():
+    from langchain_text_splitters import Language, RecursiveCharacterTextSplitter
+
+    service = ChunkingService(chunk_size=200, chunk_overlap=20)
+
+    js_expected = RecursiveCharacterTextSplitter.from_language(
+        language=Language.JS, chunk_size=200, chunk_overlap=20
+    )
+    ts_expected = RecursiveCharacterTextSplitter.from_language(
+        language=Language.TS, chunk_size=200, chunk_overlap=20
+    )
+
+    assert service._create_splitter("javascript")._separators == js_expected._separators
+    assert service._create_splitter("js")._separators == js_expected._separators
+    assert service._create_splitter("typescript")._separators == ts_expected._separators
+    assert service._create_splitter("ts")._separators == ts_expected._separators
+

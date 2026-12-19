@@ -16,7 +16,9 @@ class ChunkingService:
         language_map = {
             "python": Language.PYTHON,
             "js": Language.JS,
+            "javascript": Language.JS,
             "ts": Language.TS,
+            "typescript": Language.TS,
             "java": Language.JAVA,
             "go": Language.GO,
             "c": Language.C,
