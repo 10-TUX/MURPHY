@@ -1,11 +1,24 @@
 import { useRef, useState } from "react";
-import { Upload, FileArchive, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileArchive,
+  Loader2,
+  Upload,
+} from "lucide-react";
 import { uploadRepository } from "../../services/api";
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 function RepositoryUpload() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -38,8 +51,6 @@ function RepositoryUpload() {
       setSuccess(
         result.message || "Repository uploaded successfully.",
       );
-
-      console.log("Repository upload response:", result);
     } catch (uploadError) {
       const message =
         uploadError instanceof Error
@@ -52,31 +63,65 @@ function RepositoryUpload() {
     }
   };
 
+  const dropzoneClasses = [
+    "repository-dropzone",
+    isDragging ? "is-dragging" : "",
+    selectedFile ? "has-file" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <section style={{ width: "100%", maxWidth: "600px" }}>
+    <section className="repository-terminal" aria-label="Repository uploader">
+      <div className="terminal-heading">
+        <span className="terminal-heading-label">
+          &gt; REPOSITORY_INGEST.SH
+        </span>
+        <span className="terminal-heading-status">
+          <span className="terminal-status-dot" aria-hidden="true" />
+          {isUploading ? "INDEXING" : selectedFile ? "READY" : "STANDBY"}
+        </span>
+      </div>
+
       <div
+        className={dropzoneClasses}
         onClick={() => inputRef.current?.click()}
-        onDragOver={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
         onDrop={(event) => {
           event.preventDefault();
+          setIsDragging(false);
           handleFileChange(event.dataTransfer.files[0]);
         }}
         role="button"
         tabIndex={0}
-        style={{
-          border: "2px dashed #888",
-          borderRadius: "16px",
-          padding: "50px 30px",
-          textAlign: "center",
-          cursor: "pointer",
-          background: "#fafafa",
-        }}
       >
-        <Upload size={40} />
+        <div className="upload-icon" aria-hidden="true">
+          <Upload size={22} />
+        </div>
 
-        <h2>Upload your repository</h2>
+        <h2 className="upload-title">
+          {selectedFile ? "ARCHIVE LOADED" : "UPLOAD REPOSITORY"}
+        </h2>
 
-        <p>Drop a ZIP file here or click to browse</p>
+        <p className="upload-description">
+          {selectedFile
+            ? selectedFile.name
+            : "Drop a ZIP archive here or click to browse your local machine."}
+        </p>
+
+        <span className="upload-browse">
+          {selectedFile ? "REPLACE ARCHIVE" : "SELECT .ZIP FILE"}
+        </span>
 
         <input
           ref={inputRef}
@@ -89,61 +134,54 @@ function RepositoryUpload() {
         />
       </div>
 
-      {selectedFile && (
-        <div
-          style={{
-            marginTop: "16px",
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-            padding: "16px",
-            border: "1px solid #ddd",
-            borderRadius: "12px",
-          }}
-        >
-          <FileArchive size={22} />
+      <div className="terminal-footer">
+        <span>FORMAT: .ZIP ARCHIVE</span>
+        <span>PIPELINE: PARSE → CHUNK → FAISS</span>
+      </div>
 
-          <span style={{ flex: 1 }}>
-            {selectedFile.name}
-          </span>
+      {selectedFile && (
+        <div className="repository-selected">
+          <div className="selected-file-info">
+            <FileArchive size={20} aria-hidden="true" />
+            <div className="selected-file-text">
+              <span className="selected-file-name">
+                {selectedFile.name}
+              </span>
+              <span className="selected-file-size">
+                {formatFileSize(selectedFile.size)}
+              </span>
+            </div>
+          </div>
 
           <button
+            type="button"
+            className="analyze-button"
             onClick={handleUpload}
             disabled={isUploading}
-            style={{
-              padding: "10px 18px",
-              borderRadius: "8px",
-              border: "none",
-              cursor: isUploading ? "not-allowed" : "pointer",
-            }}
           >
             {isUploading ? (
               <>
-                <Loader2
-                  size={16}
-                  style={{
-                    verticalAlign: "middle",
-                    marginRight: "6px",
-                  }}
-                />
-                Uploading...
+                <Loader2 size={15} className="loading-icon" aria-hidden="true" />
+                INDEXING REPOSITORY...
               </>
             ) : (
-              "Analyze Repository"
+              "ANALYZE REPOSITORY"
             )}
           </button>
         </div>
       )}
 
       {error && (
-        <p style={{ marginTop: "12px" }}>
-          ❌ {error}
+        <p className="terminal-message error-message" role="alert">
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
 
       {success && (
-        <p style={{ marginTop: "12px" }}>
-          ✅ {success}
+        <p className="terminal-message success-message" role="status">
+          <CheckCircle2 size={15} aria-hidden="true" />
+          <span>{success}</span>
         </p>
       )}
     </section>
