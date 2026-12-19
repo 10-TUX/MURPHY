@@ -38,19 +38,17 @@ Responsibilities:
 
 # Frontend
 
-## Streamlit
+## React 19 + TypeScript + Vite
 
-Provides an interactive interface for developers.
+Provides a retro CRT-themed interactive interface for developers.
 
 Features:
 
-- Repository upload
-- Chat interface
-- Source reference display
-- Conversation history
-- Search panel
-
-(Future versions may use React for a richer UI.)
+- Repository ZIP upload
+- Indexed files panel
+- Chat interface with Markdown rendering
+- Source line-range citations
+- Session-backed conversation history
 
 ---
 
@@ -230,7 +228,7 @@ Backend:
 
 Frontend:
 
-- Streamlit Community Cloud
+- Vercel / Netlify / static hosting (Vite build)
 
 Future Deployment:
 
@@ -296,7 +294,14 @@ Frontend
 - pydantic
 - numpy
 - pandas
-- streamlit
+Frontend:
+
+- react (19)
+- react-router-dom
+- react-markdown
+- lucide-react
+- typescript
+- vite
 
 ---
 

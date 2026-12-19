@@ -54,7 +54,7 @@ app.include_router(files_router)
 app.include_router(history_router)
 
 # ── CORS Middleware ─────────────────────────────────────
-# Allow Streamlit frontend (and dev tools) to communicate with the API.
+# Allow React + Vite frontend (and dev tools) to communicate with the API.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Tighten in production

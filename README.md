@@ -35,7 +35,7 @@ Repository Scanner → File Filtering → Code Parsing
    Retriever → LangChain → Gemini API → AI Response
         │
         ▼
-     Frontend (Streamlit)
+     Frontend (React + Vite)
 ```
 
 ---
@@ -46,7 +46,7 @@ Repository Scanner → File Filtering → Code Parsing
 | -------------- | --------------------------------------------- |
 | **Language**   | Python                                        |
 | **Backend**    | FastAPI + Uvicorn                              |
-| **Frontend**   | Streamlit                                      |
+| **Frontend**   | React 19 + TypeScript + Vite                   |
 | **LLM**        | Google Gemini API                              |
 | **AI Framework** | LangChain                                    |
 | **Embeddings** | Google Gemini Embeddings / Sentence Transformers |
@@ -73,7 +73,7 @@ MURPHY/
 │   ├── services/            # Business logic (parsing, RAG, etc.)
 │   └── utils/               # Helper functions
 │
-├── frontend/                # Streamlit application
+├── frontend/                # React + TypeScript + Vite application
 ├── tests/                   # Test suite
 ├── docs/                    # Documentation files
 ├── prompts/                 # Prompt templates for LLM
