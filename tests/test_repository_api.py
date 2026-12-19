@@ -289,3 +289,83 @@ def test_upload_then_query_uses_created_session():
     ]
 
     rag_service.invoke.assert_called_once_with("What does this repository contain?")
+
+
+def test_upload_rejects_both_file_and_repository_path(tmp_path):
+    """Upload should reject requests that supply both a ZIP and local path."""
+    zip_bytes = create_test_zip()
+
+    response = client.post(
+        "/api/repo/upload",
+        data={"repository_path": str(tmp_path)},
+        files={"file": ("repository.zip", zip_bytes, "application/zip")},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Provide either a file or a repository path, not both."
+    )
+    assert session_service.list_sessions() == []
+
+
+def test_upload_zip_rejects_oversized_file(monkeypatch):
+    """Upload should return 413 when a ZIP exceeds max_upload_size_mb."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "app.api.repository.get_settings",
+        lambda: SimpleNamespace(max_upload_size_mb=0),
+    )
+
+    zip_bytes = create_test_zip()
+
+    response = client.post(
+        "/api/repo/upload",
+        files={"file": ("repository.zip", zip_bytes, "application/zip")},
+    )
+
+    assert response.status_code == 413
+    assert "exceeds maximum allowed size" in response.json()["detail"]
+    assert session_service.list_sessions() == []
+
+
+def test_upload_local_failure_does_not_leave_dangling_session(tmp_path):
+    """Failed local repository indexing must not register a session."""
+    with patch("app.api.repository.RepositoryIndexingService") as mock_class:
+        mock_service = MagicMock()
+        mock_service.build_rag_service.side_effect = RuntimeError("index boom")
+        mock_class.return_value = mock_service
+
+        with pytest.raises(RuntimeError, match="index boom"):
+            client.post(
+                "/api/repo/upload",
+                data={"repository_path": str(tmp_path)},
+            )
+
+    assert session_service.list_sessions() == []
+
+
+def test_upload_zip_failure_does_not_leave_dangling_session():
+    """Failed ZIP repository indexing must not register a session or leak workspace."""
+    captured_paths: list[Path] = []
+
+    def fail_build(repo_path: Path):
+        captured_paths.append(repo_path)
+        raise RuntimeError("zip index boom")
+
+    with patch("app.api.repository.RepositoryIndexingService") as mock_class:
+        mock_service = MagicMock()
+        mock_service.build_rag_service.side_effect = fail_build
+        mock_class.return_value = mock_service
+
+        zip_bytes = create_test_zip()
+        with pytest.raises(RuntimeError, match="zip index boom"):
+            client.post(
+                "/api/repo/upload",
+                files={"file": ("repository.zip", zip_bytes, "application/zip")},
+            )
+
+    assert session_service.list_sessions() == []
+    assert len(captured_paths) == 1
+    assert not captured_paths[0].exists()
+

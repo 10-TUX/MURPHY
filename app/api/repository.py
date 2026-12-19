@@ -3,13 +3,13 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from app.core.config import get_settings
 from app.services.session_service import session_service
 from app.services.repository_indexing_service import RepositoryIndexingService
 
 from app.models.api_models import RepositoryUploadResponse
 from app.services.repository_service import (
     extract_repository,
-    discover_files,
     collect_file_metadata,
 )
 
@@ -36,9 +36,16 @@ async def upload_repo(
             detail="Either a file or a repository path must be provided.",
         )
 
+    if file and repository_path:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide either a file or a repository path, not both.",
+        )
+
     # Generate session id
     session_id = str(uuid4())
     indexing_service = RepositoryIndexingService()
+    max_upload_bytes = get_settings().max_upload_size_mb * 1024 * 1024
 
     # Local path repository
     if repository_path is not None:
@@ -55,13 +62,12 @@ async def upload_repo(
                 detail=f"Repository path {repository_path} is not a directory.",
             )
 
+        rag_service = indexing_service.build_rag_service(path)
         session_service.create_session(
             session_id=session_id,
             repository_path=path,
             source="local_path",
         )
-
-        rag_service = indexing_service.build_rag_service(path)
         session_service.set_rag_service(
             session_id=session_id,
             rag_service=rag_service,
@@ -89,31 +95,38 @@ async def upload_repo(
             workspace_path = Path(workspace.name)
             # save the uploaded ZIP inside the temporary workspace.
             temp_path = workspace_path / file.filename
+            bytes_written = 0
 
             with temp_path.open("wb") as temp_file:
                 while chunk := await file.read(1024 * 1024):
+                    bytes_written += len(chunk)
+                    if bytes_written > max_upload_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=(
+                                "Uploaded file exceeds maximum allowed size "
+                                f"of {get_settings().max_upload_size_mb} MB."
+                            ),
+                        )
                     temp_file.write(chunk)
 
-                # Extract repository into the same workspace.
+            # Extract repository into the same workspace.
             extraction_path = workspace_path / "repository"
             repository_path = extract_repository(
                 zip_path=temp_path,
                 destination=extraction_path,
             )
 
-            # discover supported files
-            discovered_files = discover_files(repository_path)
-
-            # collect file metadata
+            # collect file metadata (discovers supported files once)
             file_metadata = collect_file_metadata(repository_path)
 
+            rag_service = indexing_service.build_rag_service(repository_path)
             session_service.create_session(
                 session_id=session_id,
                 repository_path=repository_path,
                 source="zip_file",
                 workspace=workspace,
             )
-            rag_service = indexing_service.build_rag_service(repository_path)
             session_service.set_rag_service(
                 session_id=session_id,
                 rag_service=rag_service,
@@ -125,7 +138,7 @@ async def upload_repo(
                 filename=file.filename,
                 repository_path=str(repository_path),
                 session_id=session_id,
-                file_count=len(discovered_files),
+                file_count=len(file_metadata),
                 files=[item.model_dump(mode="json") for item in file_metadata],
                 message="Repository loaded successfully.",
             )
