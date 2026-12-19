@@ -1,12 +1,51 @@
-import { useState, type PointerEvent } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Box, Cpu, History, Monitor } from "lucide-react";
 import MurphyWordmark from "../common/MurphyWordmark";
 import RepositoryUpload from "../repository/RepositoryUpload";
-import computerRender from "../../assets/murphy-3d-computer.webp";
+import Computer3D from "./Computer3D";
+import { getStatus, listSessions } from "../../services/api";
+import type { SessionSummary } from "../../types";
 import "./VintageComputer.css";
 
 interface VintageComputerProps {
   onReplayIntro?: () => void;
 }
+
+const PIPELINE_STEPS = [
+  { id: "01", name: "DISCOVER", note: "Filter ignored dirs & binaries" },
+  { id: "02", name: "PARSE", note: "Python AST + generic fallback" },
+  { id: "03", name: "CHUNK", note: "Language-aware line spans" },
+  { id: "04", name: "EMBED", note: "Gemini / SentenceTransformers" },
+  { id: "05", name: "RETRIEVE", note: "FAISS vector similarity + LLM" },
+];
+
+const SUPPORTED_EXTS = [
+  { ext: ".py", hot: true },
+  { ext: ".ts", hot: true },
+  { ext: ".tsx", hot: true },
+  { ext: ".js", hot: true },
+  { ext: ".jsx", hot: false },
+  { ext: ".java", hot: false },
+  { ext: ".cpp", hot: false },
+  { ext: ".c", hot: false },
+  { ext: ".h", hot: false },
+  { ext: ".go", hot: true },
+  { ext: ".rs", hot: true },
+  { ext: ".rb", hot: false },
+  { ext: ".php", hot: false },
+  { ext: ".cs", hot: false },
+  { ext: ".swift", hot: false },
+  { ext: ".kt", hot: false },
+  { ext: ".sql", hot: false },
+  { ext: ".v", hot: false },
+  { ext: ".sv", hot: false },
+  { ext: ".html", hot: false },
+  { ext: ".css", hot: false },
+  { ext: ".json", hot: false },
+  { ext: ".yaml", hot: false },
+  { ext: ".md", hot: false },
+];
 
 function RetroArrow({ direction }: { direction: "left" | "right" }) {
   return (
@@ -49,30 +88,32 @@ function FlaredFlourish({ flip = false }: { flip?: boolean }) {
 }
 
 function VintageComputer({ onReplayIntro }: VintageComputerProps) {
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const navigate = useNavigate();
+  const [inspectMode, setInspectMode] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const [apiState, setApiState] = useState<"checking" | "online" | "offline">(
+    "checking",
+  );
+  const [activeSessions, setActiveSessions] = useState<SessionSummary[]>([]);
 
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const px = (event.clientX - rect.left) / rect.width - 0.5;
-    const py = (event.clientY - rect.top) / rect.height - 0.5;
-    setTilt({
-      rx: Number((-py * 10).toFixed(2)),
-      ry: Number((px * 12).toFixed(2)),
-    });
-  };
+  useEffect(() => {
+    let cancelled = false;
 
-  const resetTilt = () => setTilt({ rx: 0, ry: 0 });
+    Promise.all([getStatus(), listSessions()])
+      .then(([, sessionsRes]) => {
+        if (cancelled) return;
+        setApiState("online");
+        setActiveSessions(sessionsRes.sessions.filter((s) => s.ready));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setApiState("offline");
+      });
 
-  const focusUploader = () => {
-    const uploader = document.getElementById("murphy-upload-console");
-    if (uploader) {
-      uploader.scrollIntoView({ behavior: "smooth", block: "center" });
-      const firstFocusable = uploader.querySelector<HTMLElement>(
-        'input:not([type="hidden"]), [role="button"], button',
-      );
-      firstFocusable?.focus();
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <main className="hw-page">
@@ -94,8 +135,17 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
             <span />
           </div>
           <div className="hw-status-pill">
-            <span className="hw-live-dot" aria-hidden="true" />
-            <span>RAG READY</span>
+            <span
+              className={`hw-live-dot${apiState === "online" ? " is-live" : apiState === "offline" ? " is-off" : ""}`}
+              aria-hidden="true"
+            />
+            <span>
+              {apiState === "online"
+                ? "API ONLINE"
+                : apiState === "offline"
+                  ? "API OFFLINE"
+                  : "CHECKING"}
+            </span>
           </div>
         </div>
 
@@ -113,12 +163,23 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
         </div>
 
         <div className="hw-topbar-group hw-topbar-right">
-          <div className="hw-meta-block hw-align-right">
-            <span>TYPE 1 · FAISS VECTOR INDEX</span>
-            <span className="hw-mini-stars" aria-hidden="true">
-              ✦ ✦ ✦
-            </span>
-          </div>
+          <button
+            type="button"
+            className={`hw-inspect-toggle${inspectMode ? " is-active" : ""}`}
+            onClick={() => setInspectMode((prev) => !prev)}
+          >
+            {inspectMode ? (
+              <>
+                <Monitor size={13} aria-hidden="true" />
+                BACK TO SCREEN
+              </>
+            ) : (
+              <>
+                <Box size={13} aria-hidden="true" />
+                3D INSPECT
+              </>
+            )}
+          </button>
         </div>
       </header>
 
@@ -137,7 +198,7 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
         <FlaredFlourish flip />
       </div>
 
-      {/* Main hero stage: giant condensed marquee behind 3D render + uploader */}
+      {/* Main 3-column balanced hero stage */}
       <section className="hw-stage">
         <div className="hw-marquee" aria-hidden="true">
           <div className="hw-marquee-track">
@@ -146,31 +207,126 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
           </div>
         </div>
 
-        <div className="hw-hero-grid">
-          <div
-            className="hw-hardware-stage"
-            onPointerMove={handlePointerMove}
-            onPointerLeave={resetTilt}
-          >
-            <div
-              className="hw-hardware-tilt"
-              style={{
-                transform: `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-              }}
-            >
-              <img
-                src={computerRender}
-                alt="Translucent retro-futuristic MURPHY 3D computer with acid-lime polycarbonate internals"
-                className="hw-hardware-img"
-                draggable={false}
-              />
+        <div className="hw-studio-grid">
+          {/* LEFT RAIL: Pipeline + Engine Specs */}
+          <aside className="hw-side-rail" aria-label="RAG pipeline overview">
+            <div className="hw-card">
+              <div className="hw-card-head">
+                <span>&gt; RAG_PIPELINE</span>
+                <span>05 STAGES</span>
+              </div>
+              <ol className="hw-pipeline-list">
+                {PIPELINE_STEPS.map((step) => (
+                  <li key={step.id} className="hw-pipeline-item">
+                    <span className="hw-step-id">{step.id}</span>
+                    <div className="hw-step-copy">
+                      <strong>{step.name}</strong>
+                      <span>{step.note}</span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
-            <div className="hw-hardware-shadow" aria-hidden="true" />
+
+            <div className="hw-card">
+              <div className="hw-card-head">
+                <span>&gt; ENGINE_SPECS</span>
+                <Cpu size={12} aria-hidden="true" />
+              </div>
+              <dl className="hw-specs">
+                <div>
+                  <dt>LLM</dt>
+                  <dd>gemini-2.5-flash</dd>
+                </div>
+                <div>
+                  <dt>INDEX</dt>
+                  <dd>FAISS (CPU)</dd>
+                </div>
+                <div>
+                  <dt>MAX ZIP</dt>
+                  <dd>100 MB</dd>
+                </div>
+                <div>
+                  <dt>CHUNKING</dt>
+                  <dd>1000 / 200 ovlp</dd>
+                </div>
+              </dl>
+            </div>
+          </aside>
+
+          {/* CENTER: Real Front-Facing 3D Translucent Computer + Screen UI */}
+          <div className="hw-computer-unit">
+            <div className="hw-computer-viewport">
+              <Computer3D inspectMode={inspectMode} isBusy={isBusy} />
+
+              {!inspectMode && (
+                <div className="hw-screen-overlay">
+                  <RepositoryUpload onBusyChange={setIsBusy} />
+                </div>
+              )}
+
+              {inspectMode && (
+                <div className="hw-orbit-hint" role="status">
+                  DRAG TO ORBIT 360° · SCROLL TO ZOOM
+                </div>
+              )}
+            </div>
           </div>
 
-          <div id="murphy-upload-console" className="hw-upload-dock">
-            <RepositoryUpload />
-          </div>
+          {/* RIGHT RAIL: Supported Languages + Active Sessions */}
+          <aside className="hw-side-rail" aria-label="Languages and sessions">
+            <div className="hw-card">
+              <div className="hw-card-head">
+                <span>&gt; SYNTAX_MAP</span>
+                <span>{SUPPORTED_EXTS.length}+</span>
+              </div>
+              <div className="hw-ext-grid">
+                {SUPPORTED_EXTS.map((item) => (
+                  <span
+                    key={item.ext}
+                    className={`hw-ext-tag${item.hot ? " is-hot" : ""}`}
+                  >
+                    {item.ext}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="hw-card">
+              <div className="hw-card-head">
+                <span>&gt; ACTIVE_SESSIONS</span>
+                <History size={12} aria-hidden="true" />
+              </div>
+              {activeSessions.length === 0 ? (
+                <p className="hw-sessions-empty">
+                  No indexed sessions yet. Load a ZIP archive or local folder
+                  inside the monitor to begin.
+                </p>
+              ) : (
+                <div className="hw-sessions-list">
+                  {activeSessions.map((session) => (
+                    <button
+                      key={session.session_id}
+                      type="button"
+                      className="hw-session-row"
+                      onClick={() =>
+                        navigate(
+                          `/repository?session=${encodeURIComponent(session.session_id)}`,
+                        )
+                      }
+                    >
+                      <span className="hw-session-name">
+                        {session.repository_name}
+                      </span>
+                      <span className="hw-session-id">
+                        {session.session_id.slice(0, 6)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
       </section>
 
@@ -187,13 +343,15 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
         <button
           type="button"
           className="hw-trapezoid-cta"
-          onClick={focusUploader}
+          onClick={() => setInspectMode((prev) => !prev)}
         >
-          ----LOAD CODEBASE----
+          {inspectMode ? "----OPEN SCREEN----" : "----ORBIT 3D RIG----"}
         </button>
 
         <div className="hw-footer-right">
-          <span>0000000003214</span>
+          <span>
+            {String(activeSessions.length).padStart(4, "0")} / 000003214
+          </span>
         </div>
       </footer>
     </main>

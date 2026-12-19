@@ -5,19 +5,17 @@ import {
   CheckCircle2,
   FileArchive,
   FolderOpen,
-  History,
   Loader2,
   Upload,
   X,
 } from "lucide-react";
-import {
-  listSessions,
-  uploadLocalRepository,
-  uploadRepository,
-} from "../../services/api";
-import type { SessionSummary } from "../../types";
+import { uploadLocalRepository, uploadRepository } from "../../services/api";
 
 type UploadMode = "zip" | "local";
+
+interface RepositoryUploadProps {
+  onBusyChange?: (busy: boolean) => void;
+}
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -25,7 +23,7 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function RepositoryUpload() {
+function RepositoryUpload({ onBusyChange }: RepositoryUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
@@ -36,33 +34,19 @@ function RepositoryUpload() {
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [activeSessions, setActiveSessions] = useState<SessionSummary[]>([]);
 
   useEffect(() => {
-    let cancelled = false;
-    listSessions()
-      .then((res) => {
-        if (!cancelled) {
-          setActiveSessions(res.sessions.filter((s) => s.ready));
-        }
-      })
-      .catch(() => {
-        // Backend may not be running yet; keep home screen clean.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    onBusyChange?.(isUploading);
+  }, [isUploading, onBusyChange]);
 
   const handleFileChange = (file?: File) => {
     if (!file) return;
-
     setError(null);
     setSuccess(null);
 
     if (!file.name.toLowerCase().endsWith(".zip")) {
       setSelectedFile(null);
-      setError("Please select a ZIP repository.");
+      setError("Select a .zip archive.");
       return;
     }
 
@@ -78,7 +62,7 @@ function RepositoryUpload() {
 
     try {
       const result = await uploadRepository(selectedFile);
-      setSuccess(result.message || "Repository uploaded successfully.");
+      setSuccess(result.message || "Repository indexed.");
       navigate(
         `/repository?session=${encodeURIComponent(result.session_id)}`,
         { state: { upload: result } },
@@ -105,7 +89,7 @@ function RepositoryUpload() {
 
     try {
       const result = await uploadLocalRepository(trimmed);
-      setSuccess(result.message || "Repository loaded successfully.");
+      setSuccess(result.message || "Repository indexed.");
       navigate(
         `/repository?session=${encodeURIComponent(result.session_id)}`,
         { state: { upload: result } },
@@ -122,7 +106,7 @@ function RepositoryUpload() {
   };
 
   const dropzoneClasses = [
-    "repository-dropzone",
+    "crt-dropzone",
     isDragging ? "is-dragging" : "",
     selectedFile ? "has-file" : "",
   ]
@@ -130,53 +114,46 @@ function RepositoryUpload() {
     .join(" ");
 
   return (
-    <section className="repository-terminal" aria-label="Repository uploader">
-      <div className="terminal-heading">
-        <span className="terminal-heading-label">
-          &gt; REPOSITORY_INGEST.SH
-        </span>
-        <span className="terminal-heading-status">
-          <span className="terminal-status-dot" aria-hidden="true" />
-          {isUploading
-            ? "INDEXING"
-            : (mode === "zip" && selectedFile) ||
-                (mode === "local" && localPath.trim())
-              ? "READY"
-              : "STANDBY"}
+    <section className="crt-terminal" aria-label="Repository uploader">
+      <div className="crt-terminal-bar">
+        <span>&gt; MURPHY_OS / INGEST</span>
+        <span className="crt-terminal-status">
+          <span className="crt-terminal-dot" aria-hidden="true" />
+          {isUploading ? "INDEXING" : "ONLINE"}
         </span>
       </div>
 
-      <div className="terminal-mode-tabs" role="tablist" aria-label="Input mode">
+      <div className="crt-mode-tabs" role="tablist" aria-label="Input mode">
         <button
           type="button"
           role="tab"
           aria-selected={mode === "zip"}
-          className={`terminal-mode-tab${mode === "zip" ? " is-active" : ""}`}
+          className={`crt-mode-tab${mode === "zip" ? " is-active" : ""}`}
           onClick={() => {
             setMode("zip");
             setError(null);
           }}
         >
-          <FileArchive size={13} aria-hidden="true" />
-          .ZIP ARCHIVE
+          <FileArchive size={12} aria-hidden="true" />
+          .ZIP
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={mode === "local"}
-          className={`terminal-mode-tab${mode === "local" ? " is-active" : ""}`}
+          className={`crt-mode-tab${mode === "local" ? " is-active" : ""}`}
           onClick={() => {
             setMode("local");
             setError(null);
           }}
         >
-          <FolderOpen size={13} aria-hidden="true" />
+          <FolderOpen size={12} aria-hidden="true" />
           LOCAL PATH
         </button>
       </div>
 
       {mode === "zip" ? (
-        <>
+        <div className="crt-mode-body">
           <div
             className={dropzoneClasses}
             onClick={() => inputRef.current?.click()}
@@ -199,24 +176,15 @@ function RepositoryUpload() {
             role="button"
             tabIndex={0}
           >
-            <div className="upload-icon" aria-hidden="true">
-              <Upload size={22} />
-            </div>
-
-            <h2 className="upload-title">
-              {selectedFile ? "ARCHIVE LOADED" : "UPLOAD REPOSITORY"}
-            </h2>
-
-            <p className="upload-description">
-              {selectedFile
-                ? selectedFile.name
-                : "Drop a ZIP archive here or click to browse your local machine."}
-            </p>
-
-            <span className="upload-browse">
-              {selectedFile ? "REPLACE ARCHIVE" : "SELECT .ZIP FILE"}
+            <Upload size={18} className="crt-upload-icon" aria-hidden="true" />
+            <span className="crt-upload-title">
+              {selectedFile ? "ARCHIVE LOADED" : "DROP .ZIP ARCHIVE"}
             </span>
-
+            <span className="crt-upload-sub">
+              {selectedFile
+                ? `${selectedFile.name} (${formatFileSize(selectedFile.size)})`
+                : "or click to browse local machine"}
+            </span>
             <input
               ref={inputRef}
               type="file"
@@ -227,140 +195,82 @@ function RepositoryUpload() {
           </div>
 
           {selectedFile && (
-            <div className="repository-selected">
-              <div className="selected-file-info">
-                <FileArchive size={20} aria-hidden="true" />
-                <div className="selected-file-text">
-                  <span className="selected-file-name">
-                    {selectedFile.name}
-                  </span>
-                  <span className="selected-file-size">
-                    {formatFileSize(selectedFile.size)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="selected-clear-btn"
-                  onClick={() => {
-                    setSelectedFile(null);
-                    setError(null);
-                    if (inputRef.current) inputRef.current.value = "";
-                  }}
-                  disabled={isUploading}
-                  aria-label="Clear selected archive"
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </div>
-
+            <div className="crt-action-row">
               <button
                 type="button"
-                className="analyze-button"
+                className="crt-clear-btn"
+                onClick={() => {
+                  setSelectedFile(null);
+                  setError(null);
+                  if (inputRef.current) inputRef.current.value = "";
+                }}
+                disabled={isUploading}
+                aria-label="Clear selected archive"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="crt-analyze-btn"
                 onClick={handleUploadZip}
                 disabled={isUploading}
               >
                 {isUploading ? (
                   <>
-                    <Loader2
-                      size={15}
-                      className="loading-icon"
-                      aria-hidden="true"
-                    />
-                    INDEXING REPOSITORY...
+                    <Loader2 size={13} className="loading-icon" aria-hidden="true" />
+                    INDEXING...
                   </>
                 ) : (
-                  "ANALYZE REPOSITORY"
+                  "ANALYZE REPO"
                 )}
               </button>
             </div>
           )}
-        </>
+        </div>
       ) : (
-        <form className="local-path-panel" onSubmit={handleLoadLocal}>
-          <label htmlFor="local-repo-path" className="local-path-label">
-            DIRECTORY PATH ON SERVER
+        <form className="crt-local-form" onSubmit={handleLoadLocal}>
+          <label htmlFor="local-repo-path" className="crt-local-label">
+            SERVER DIRECTORY PATH
           </label>
           <input
             id="local-repo-path"
             type="text"
-            className="local-path-input"
-            placeholder="e.g. C:\Users\you\projects\my-app"
+            className="crt-local-input"
+            placeholder="C:\path\to\repository"
             value={localPath}
             onChange={(event) => setLocalPath(event.target.value)}
             disabled={isUploading}
             autoComplete="off"
           />
-          <p className="local-path-hint">
-            Indexes supported source files directly without uploading a ZIP.
-          </p>
           <button
             type="submit"
-            className="analyze-button"
+            className="crt-analyze-btn"
             disabled={isUploading || !localPath.trim()}
           >
             {isUploading ? (
               <>
-                <Loader2
-                  size={15}
-                  className="loading-icon"
-                  aria-hidden="true"
-                />
-                INDEXING REPOSITORY...
+                <Loader2 size={13} className="loading-icon" aria-hidden="true" />
+                INDEXING...
               </>
             ) : (
-              "LOAD & INDEX DIRECTORY"
+              "LOAD & INDEX"
             )}
           </button>
         </form>
       )}
 
-      <div className="terminal-footer">
-        <span>
-          {mode === "zip" ? "FORMAT: .ZIP ARCHIVE" : "MODE: LOCAL DIRECTORY"}
-        </span>
-        <span>PIPELINE: PARSE → CHUNK → FAISS</span>
-      </div>
-
       {error && (
-        <p className="terminal-message error-message" role="alert">
-          <AlertCircle size={15} aria-hidden="true" />
+        <p className="crt-msg crt-msg-error" role="alert">
+          <AlertCircle size={12} aria-hidden="true" />
           <span>{error}</span>
         </p>
       )}
 
       {success && (
-        <p className="terminal-message success-message" role="status">
-          <CheckCircle2 size={15} aria-hidden="true" />
+        <p className="crt-msg crt-msg-ok" role="status">
+          <CheckCircle2 size={12} aria-hidden="true" />
           <span>{success}</span>
         </p>
-      )}
-
-      {activeSessions.length > 0 && (
-        <div className="active-sessions" aria-label="Active sessions">
-          <div className="active-sessions-heading">
-            <History size={12} aria-hidden="true" />
-            <span>RESUME ACTIVE SESSION</span>
-          </div>
-          <div className="active-sessions-list">
-            {activeSessions.map((session) => (
-              <button
-                key={session.session_id}
-                type="button"
-                className="active-session-chip"
-                onClick={() =>
-                  navigate(
-                    `/repository?session=${encodeURIComponent(session.session_id)}`,
-                  )
-                }
-              >
-                <span>{session.repository_name}</span>
-                <span className="active-session-id">
-                  {session.session_id.slice(0, 6)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
       )}
     </section>
   );
