@@ -1,6 +1,7 @@
 """MURPHY - Query API."""
 
 from fastapi import APIRouter, HTTPException
+from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 
 from app.models.api_models import QueryRequest, QueryResponse
 from app.services.rag_service import RAGService
@@ -68,4 +69,18 @@ async def query(
         raise HTTPException(
             status_code=400,
             detail=str(exc),
+        ) from exc
+    except ChatGoogleGenerativeAIError as exc:
+        error_text = str(exc)
+        if "API_KEY_INVALID" in error_text or "API key not valid" in error_text:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    "LLM request failed: invalid GOOGLE_API_KEY. "
+                    "Update GOOGLE_API_KEY in .env and restart the backend server."
+                ),
+            ) from exc
+        raise HTTPException(
+            status_code=502,
+            detail=f"LLM provider error: {error_text}",
         ) from exc

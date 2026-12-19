@@ -214,3 +214,49 @@ def test_query_uses_rag_service_attached_to_session():
     ]
 
     rag_service.invoke.assert_called_once_with("What is MURPHY?")
+    teardown_sessions()
+
+
+def test_query_maps_invalid_api_key_error_to_502():
+    """Upstream invalid GOOGLE_API_KEY should return an actionable 502 error."""
+    from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
+
+    create_session()
+    rag_service = MagicMock()
+    rag_service.invoke.side_effect = ChatGoogleGenerativeAIError(
+        "Error calling model 'gemini-2.5-flash': API_KEY_INVALID"
+    )
+    set_rag_service("test-session", rag_service)
+
+    try:
+        response = client.post(
+            "/api/query?session_id=test-session",
+            json={"question": "Explain config.py"},
+        )
+    finally:
+        teardown_sessions()
+
+    assert response.status_code == 502
+    assert "invalid GOOGLE_API_KEY" in response.json()["detail"]
+
+
+def test_query_maps_provider_error_to_502():
+    """Other upstream Gemini errors should return HTTP 502 instead of raw 500."""
+    from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
+
+    create_session()
+    rag_service = MagicMock()
+    rag_service.invoke.side_effect = ChatGoogleGenerativeAIError("quota exceeded")
+    set_rag_service("test-session", rag_service)
+
+    try:
+        response = client.post(
+            "/api/query?session_id=test-session",
+            json={"question": "Explain config.py"},
+        )
+    finally:
+        teardown_sessions()
+
+    assert response.status_code == 502
+    assert "LLM provider error: quota exceeded" == response.json()["detail"]
+
