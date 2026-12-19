@@ -5,6 +5,8 @@ Run with:
     uvicorn main:app --reload --port 8000
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -19,6 +21,19 @@ from app.core.config import get_settings
 # ── Initialise settings ─────────────────────────────────
 settings = get_settings()
 
+# ── Lifespan Event ──────────────────────────────────────
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Run once when the application starts."""
+    print(f"\n🧠 {__app_name__} v{__version__} is starting up...")
+    print(f"   Environment : {settings.app_env}")
+    print(f"   Debug       : {settings.debug}")
+    print(f"   Embedding   : {settings.embedding_provider}")
+    print(f"   Vectorstore : {settings.vectorstore_path}")
+    print()
+    yield
+
+
 # ── Create FastAPI application ──────────────────────────
 app = FastAPI(
     title=__app_name__,
@@ -30,6 +45,7 @@ app = FastAPI(
     version=__version__,
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 app.include_router(repository_router)
 app.include_router(query_router)
@@ -58,18 +74,6 @@ async def root():
         "status": "running",
         "environment": settings.app_env,
     }
-
-
-# ── Startup Event ──────────────────────────────────────
-@app.on_event("startup")
-async def on_startup():
-    """Run once when the application starts."""
-    print(f"\n🧠 {__app_name__} v{__version__} is starting up...")
-    print(f"   Environment : {settings.app_env}")
-    print(f"   Debug       : {settings.debug}")
-    print(f"   Embedding   : {settings.embedding_provider}")
-    print(f"   Vectorstore : {settings.vectorstore_path}")
-    print()
 
 
 # ── CLI entry point ────────────────────────────────────

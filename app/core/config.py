@@ -10,7 +10,7 @@ from functools import lru_cache
 
 from dotenv import load_dotenv
 from pydantic import Field
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # ── Load .env file ──────────────────────────────────────
 # Resolve from project root regardless of where the app is launched from.
@@ -71,10 +71,11 @@ class Settings(BaseSettings):
     upload_dir: str = Field(default="./uploads")
     max_upload_size_mb: int = Field(default=100)
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        case_sensitive = False
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+    )
 
 
 @lru_cache()
