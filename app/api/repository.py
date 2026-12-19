@@ -62,7 +62,14 @@ async def upload_repo(
                 detail=f"Repository path {repository_path} is not a directory.",
             )
 
-        rag_service = indexing_service.build_rag_service(path)
+        file_metadata = collect_file_metadata(path)
+        try:
+            rag_service = indexing_service.build_rag_service(path)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=str(exc),
+            ) from exc
         session_service.create_session(
             session_id=session_id,
             repository_path=path,
@@ -78,6 +85,8 @@ async def upload_repo(
             source="local_path",
             repository_path=str(path),
             session_id=session_id,
+            file_count=len(file_metadata),
+            files=[item.model_dump(mode="json") for item in file_metadata],
             message="Repository loaded successfully.",
         )
 
@@ -86,7 +95,8 @@ async def upload_repo(
         if not file.filename:
             raise HTTPException(status_code=400, detail="No filename provided.")
 
-        if not file.filename.lower().endswith(".zip"):
+        safe_filename = Path(file.filename).name
+        if not safe_filename.lower().endswith(".zip"):
             raise HTTPException(status_code=400, detail="File must be a zip file.")
 
         workspace = TemporaryDirectory(prefix="murphy_repo_")
@@ -94,7 +104,7 @@ async def upload_repo(
         try:
             workspace_path = Path(workspace.name)
             # save the uploaded ZIP inside the temporary workspace.
-            temp_path = workspace_path / file.filename
+            temp_path = workspace_path / safe_filename
             bytes_written = 0
 
             with temp_path.open("wb") as temp_file:
@@ -112,15 +122,28 @@ async def upload_repo(
 
             # Extract repository into the same workspace.
             extraction_path = workspace_path / "repository"
-            repository_path = extract_repository(
-                zip_path=temp_path,
-                destination=extraction_path,
-            )
+            try:
+                repository_path = extract_repository(
+                    zip_path=temp_path,
+                    destination=extraction_path,
+                )
+            except (FileNotFoundError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Failed to extract zip file: {str(exc)}",
+                ) from exc
 
             # collect file metadata (discovers supported files once)
             file_metadata = collect_file_metadata(repository_path)
 
-            rag_service = indexing_service.build_rag_service(repository_path)
+            try:
+                rag_service = indexing_service.build_rag_service(repository_path)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=400,
+                    detail=str(exc),
+                ) from exc
+
             session_service.create_session(
                 session_id=session_id,
                 repository_path=repository_path,
@@ -135,7 +158,7 @@ async def upload_repo(
             return RepositoryUploadResponse(
                 status="success",
                 source="zip_file",
-                filename=file.filename,
+                filename=safe_filename,
                 repository_path=str(repository_path),
                 session_id=session_id,
                 file_count=len(file_metadata),
@@ -143,12 +166,6 @@ async def upload_repo(
                 message="Repository loaded successfully.",
             )
 
-        except (FileNotFoundError, ValueError) as exc:
-            workspace.cleanup()
-            raise HTTPException(
-                status_code=400,
-                detail=f"Failed to extract zip file: {str(exc)}",
-            ) from exc
         except Exception:
             workspace.cleanup()
             raise

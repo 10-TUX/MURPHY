@@ -91,3 +91,31 @@ class HistoryResponse(BaseModel):
     """Conversation history for a session."""
 
     messages: list[HistoryMessage] = Field(default_factory=list)
+
+
+# ─────────────────────────────────────────────
+# Sessions
+# ─────────────────────────────────────────────
+
+
+class SessionSummary(BaseModel):
+    """Summary metadata for an active repository session."""
+
+    session_id: str
+    source: str
+    repository_name: str
+    ready: bool
+
+
+class SessionsResponse(BaseModel):
+    """List of active repository sessions."""
+
+    sessions: list[SessionSummary] = Field(default_factory=list)
+
+
+class DeleteSessionResponse(BaseModel):
+    """Response returned after deleting a session."""
+
+    status: str
+    session_id: str
+    message: str

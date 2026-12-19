@@ -111,6 +111,9 @@ def test_upload_local_repository(tmp_path, mock_indexing_service):
     assert data["status"] == "success"
     assert data["source"] == "local_path"
     assert data["repository_path"] == str(tmp_path.resolve())
+    assert data["file_count"] == 1
+    assert len(data["files"]) == 1
+    assert data["files"][0]["filename"] == "main.py"
     assert data["message"] == "Repository loaded successfully."
 
 
@@ -368,4 +371,25 @@ def test_upload_zip_failure_does_not_leave_dangling_session():
     assert session_service.list_sessions() == []
     assert len(captured_paths) == 1
     assert not captured_paths[0].exists()
+
+
+def test_upload_empty_zip_reports_indexing_error_not_extraction_error():
+    """Indexing ValueError should return 400 without misleading extraction prefix."""
+    with patch("app.api.repository.RepositoryIndexingService") as mock_class:
+        mock_service = MagicMock()
+        mock_service.build_rag_service.side_effect = ValueError(
+            "No supported files found in repository."
+        )
+        mock_class.return_value = mock_service
+
+        zip_bytes = create_test_zip()
+        response = client.post(
+            "/api/repo/upload",
+            files={"file": ("repository.zip", zip_bytes, "application/zip")},
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "No supported files found in repository."
+    assert session_service.list_sessions() == []
+
 
