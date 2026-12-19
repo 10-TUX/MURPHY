@@ -237,3 +237,38 @@ def test_parse_file_falls_back_to_generic_parser_on_python_syntax_error(tmp_path
     assert parsed_file.functions == []
     assert parsed_file.classes == []
 
+
+def test_build_and_load_rag_service_persistence(tmp_path):
+    """Persisted FAISS index can be saved during build and reloaded cleanly."""
+    repository = create_test_repository(tmp_path)
+    persist_dir = tmp_path / "persisted_index"
+
+    embeddings = FakeEmbeddings(size=32)
+    fake_llm = FakeMessagesListChatModel(
+        responses=[AIMessage(content="Reloaded answer from disk.")]
+    )
+
+    builder = RepositoryIndexingService(
+        indexing_service=IndexingService(
+            vector_store_service=VectorStoreService(embeddings=embeddings)
+        ),
+        llm=fake_llm,
+    )
+    builder.build_rag_service(repository, persist_dir=persist_dir)
+
+    assert persist_dir.exists()
+    assert (persist_dir / "index.faiss").exists()
+
+    loader = RepositoryIndexingService(
+        indexing_service=IndexingService(
+            vector_store_service=VectorStoreService(embeddings=embeddings)
+        ),
+        llm=fake_llm,
+    )
+    loaded_rag = loader.load_rag_service(persist_dir)
+    result = loaded_rag.invoke("Hello MURPHY")
+
+    assert result.answer == "Reloaded answer from disk."
+    assert len(result.documents) > 0
+
+

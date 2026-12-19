@@ -162,3 +162,23 @@ def test_set_rag_service_unknown_session_raises():
 
     with pytest.raises(ValueError, match="Session not found"):
         service.set_rag_service("unknown", object())
+
+
+def test_remove_session_cleans_vectorstore_dir(tmp_path):
+    """Removing a session should delete its registered vectorstore directory."""
+    service = SessionService()
+    vectorstore_dir = tmp_path / "vs_session"
+    vectorstore_dir.mkdir()
+    (vectorstore_dir / "index.faiss").write_bytes(b"fake")
+
+    service.create_session(
+        session_id="persisted",
+        repository_path=tmp_path,
+        source="local_path",
+        vectorstore_dir=vectorstore_dir,
+    )
+
+    service.remove_session("persisted")
+
+    assert not vectorstore_dir.exists()
+

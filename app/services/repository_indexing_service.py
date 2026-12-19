@@ -109,12 +109,30 @@ class RepositoryIndexingService:
         self,
         repository_path: str | Path,
         llm: object | None = None,
+        persist_dir: str | Path | None = None,
     ) -> RAGService:
-        """Build a RAG service for a repository."""
+        """Build a RAG service for a repository, optionally saving the FAISS index."""
 
-        vector_store = self.index_repository(repository_path)
+        self.index_repository(repository_path)
 
         vector_store_service = self.indexing_service.vector_store_service
+        if persist_dir is not None:
+            vector_store_service.save(persist_dir)
+
+        return RAGService(
+            vector_store=vector_store_service,
+            llm=llm if llm is not None else self.llm,
+        )
+
+    def load_rag_service(
+        self,
+        persist_dir: str | Path,
+        llm: object | None = None,
+    ) -> RAGService:
+        """Load a previously persisted FAISS index and build a RAG service."""
+
+        vector_store_service = self.indexing_service.vector_store_service
+        vector_store_service.load(persist_dir)
 
         return RAGService(
             vector_store=vector_store_service,

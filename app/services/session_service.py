@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
@@ -25,6 +26,7 @@ class SessionService:
     def __init__(self) -> None:
         self._sessions: dict[str, RepositorySession] = {}
         self._workspaces: dict[str, TemporaryDirectory] = {}
+        self._vectorstore_dirs: dict[str, Path] = {}
 
     def create_session(
         self,
@@ -32,6 +34,7 @@ class SessionService:
         repository_path: Path,
         source: str,
         workspace: TemporaryDirectory | None = None,
+        vectorstore_dir: Path | None = None,
     ) -> RepositorySession:
         """Create and store a repository session."""
         if session_id in self._sessions:
@@ -47,6 +50,9 @@ class SessionService:
 
         if workspace is not None:
             self._workspaces[session_id] = workspace
+
+        if vectorstore_dir is not None:
+            self._vectorstore_dirs[session_id] = vectorstore_dir
 
         return session
 
@@ -77,14 +83,17 @@ class SessionService:
         session.rag_service = rag_service
 
     def remove_session(self, session_id: str) -> None:
-        """Remove a session and clean up its workspace."""
+        """Remove a session and clean up its workspace and persisted index."""
 
         self._sessions.pop(session_id, None)
 
         workspace = self._workspaces.pop(session_id, None)
-
         if workspace is not None:
             workspace.cleanup()
+
+        vectorstore_dir = self._vectorstore_dirs.pop(session_id, None)
+        if vectorstore_dir is not None and vectorstore_dir.exists():
+            shutil.rmtree(vectorstore_dir, ignore_errors=True)
 
     def clear(self) -> None:
         """Remove all sessions and clean up their workspaces."""
