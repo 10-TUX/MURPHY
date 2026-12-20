@@ -21,6 +21,57 @@ router = APIRouter(
 )
 
 
+@router.post("/demo", status_code=201)
+async def load_demo_repo() -> RepositoryUploadResponse:
+    """Index the MURPHY repository itself as a one-click sample session."""
+    demo_path = Path(__file__).resolve().parent.parent.parent
+    file_metadata = collect_file_metadata(demo_path)
+
+    # Reuse an already-indexed demo session pointing to this repository.
+    for existing in session_service.list_sessions():
+        if (
+            existing.source == "demo"
+            and existing.rag_service is not None
+            and existing.repository_path.resolve() == demo_path.resolve()
+        ):
+            return RepositoryUploadResponse(
+                status="success",
+                source="demo",
+                repository_path=str(demo_path),
+                session_id=existing.session_id,
+                file_count=len(file_metadata),
+                files=[item.model_dump(mode="json") for item in file_metadata],
+                message="Sample MURPHY repository loaded (cached session).",
+            )
+
+    session_id = str(uuid4())
+    indexing_service = RepositoryIndexingService()
+    try:
+        rag_service = indexing_service.build_rag_service(demo_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    session_service.create_session(
+        session_id=session_id,
+        repository_path=demo_path,
+        source="demo",
+    )
+    session_service.set_rag_service(
+        session_id=session_id,
+        rag_service=rag_service,
+    )
+
+    return RepositoryUploadResponse(
+        status="success",
+        source="demo",
+        repository_path=str(demo_path),
+        session_id=session_id,
+        file_count=len(file_metadata),
+        files=[item.model_dump(mode="json") for item in file_metadata],
+        message="Sample MURPHY repository indexed successfully.",
+    )
+
+
 @router.post("/upload", status_code=201)
 async def upload_repo(
     file: UploadFile | None = File(default=None),

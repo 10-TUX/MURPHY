@@ -6,10 +6,15 @@ import {
   FileArchive,
   FolderOpen,
   Loader2,
+  Sparkles,
   Upload,
   X,
 } from "lucide-react";
-import { uploadLocalRepository, uploadRepository } from "../../services/api";
+import {
+  loadDemoRepository,
+  uploadLocalRepository,
+  uploadRepository,
+} from "../../services/api";
 
 type UploadMode = "zip" | "local";
 
@@ -110,6 +115,29 @@ function RepositoryUpload({
         loadError instanceof Error
           ? loadError.message
           : "Failed to load local repository.",
+      );
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleLoadDemo = async () => {
+    setIsUploading(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const result = await loadDemoRepository();
+      setSuccess(result.message || "Demo repository loaded.");
+      navigate(
+        `/repository?session=${encodeURIComponent(result.session_id)}`,
+        { state: { upload: result } },
+      );
+    } catch (demoError) {
+      setError(
+        demoError instanceof Error
+          ? demoError.message
+          : "Failed to load demo repository.",
       );
     } finally {
       setIsUploading(false);
@@ -283,6 +311,18 @@ function RepositoryUpload({
           <span>{success}</span>
         </p>
       )}
+
+      <div className="crt-demo-row">
+        <button
+          type="button"
+          className="crt-demo-btn"
+          onClick={() => void handleLoadDemo()}
+          disabled={isUploading}
+        >
+          <Sparkles size={11} aria-hidden="true" />
+          TRY SAMPLE (MURPHY)
+        </button>
+      </div>
     </section>
   );
 }

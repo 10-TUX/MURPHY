@@ -393,3 +393,18 @@ def test_upload_empty_zip_reports_indexing_error_not_extraction_error():
     assert session_service.list_sessions() == []
 
 
+def test_load_demo_repo_creates_and_reuses_session(mock_indexing_service):
+    """POST /api/repo/demo should index MURPHY once and reuse the ready session."""
+    first = client.post("/api/repo/demo")
+    assert first.status_code == 201
+    first_data = first.json()
+    assert first_data["source"] == "demo"
+    assert first_data["file_count"] > 0
+
+    second = client.post("/api/repo/demo")
+    assert second.status_code == 201
+    assert second.json()["session_id"] == first_data["session_id"]
+    mock_indexing_service.build_rag_service.assert_called_once()
+
+
+

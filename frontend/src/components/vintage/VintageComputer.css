@@ -1086,6 +1086,37 @@
   background: rgba(90, 130, 14, 0.28);
 }
 
+.crt-demo-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.crt-demo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #c2e56d;
+  background: rgba(166, 214, 42, 0.08);
+  border: 1px dashed rgba(166, 214, 42, 0.45);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.crt-demo-btn:hover:not(:disabled) {
+  background: rgba(166, 214, 42, 0.22);
+  border-style: solid;
+}
+
+.crt-demo-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .loading-icon {
   animation: terminalSpinner 1s linear infinite;
 }

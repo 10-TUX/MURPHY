@@ -66,6 +66,20 @@ export async function uploadLocalRepository(
   return response.json() as Promise<RepositoryUploadResponse>;
 }
 
+export async function loadDemoRepository(): Promise<RepositoryUploadResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/repo/demo`, {
+    method: "POST",
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Demo load failed (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<RepositoryUploadResponse>;
+}
+
 export async function getStatus(sessionId?: string): Promise<StatusResponse> {
   const query = sessionId
     ? `?session_id=${encodeURIComponent(sessionId)}`
