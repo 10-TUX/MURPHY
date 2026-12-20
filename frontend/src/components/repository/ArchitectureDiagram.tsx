@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   Download,
+  Image as ImageIcon,
   Loader2,
   Maximize2,
   MessageSquare,
@@ -29,199 +30,274 @@ interface ArchitectureDiagramProps {
   onAskAboutModule: (modulePath: string) => void;
 }
 
-interface PositionedNode {
+interface PlacedNode {
   node: DiagramNode;
   x: number;
   y: number;
   w: number;
   h: number;
-  layerIdx: number;
-  rowIdx: number;
+  subRow: number;
 }
 
-interface GroupBox {
+interface PlacedCluster {
   group: DiagramGroup;
   x: number;
   y: number;
   w: number;
   h: number;
-  layerIdx: number;
+  rows: number;
+  nodes: PlacedNode[];
 }
 
-interface ComputedLayout {
+interface LayoutResult {
   width: number;
   height: number;
-  groupBoxes: GroupBox[];
-  nodes: PositionedNode[];
-  nodeMap: Map<string, PositionedNode>;
-  leftGutterBase: number;
-  rightGutterBase: number;
+  clusters: PlacedCluster[];
+  nodeMap: Map<string, PlacedNode>;
 }
 
-const NODE_W = 236;
+// MURPHY hardware-palette tinted cluster fills (subtle distinct domain zones)
+const CLUSTER_COLORS: Record<string, string> = {
+  EXTERNAL: "rgba(23, 26, 22, 0.05)",
+  API_SESSIONS: "rgba(182, 198, 174, 0.62)",
+  PARSING_INDEXING: "rgba(166, 214, 42, 0.2)",
+  REPO_INTAKE: "rgba(216, 200, 152, 0.44)",
+  RETRIEVAL_RAG: "rgba(232, 134, 92, 0.22)",
+  CONFIG_MODELS: "rgba(176, 184, 158, 0.58)",
+  RUNTIME: "rgba(23, 26, 22, 0.06)",
+  FRONTEND_UI: "rgba(168, 192, 150, 0.48)",
+  OTHER: "rgba(186, 194, 162, 0.48)",
+  TESTS: "rgba(23, 26, 22, 0.08)",
+};
+
+const NODE_W = 166;
 const NODE_H = 66;
-const ACTOR_W = 224;
-const ACTOR_H = 58;
-const COL_GAP = 42;
-const ROW_GAP = 44;
-const GROUP_PAD_X = 28;
-const GROUP_PAD_TOP = 42;
-const GROUP_PAD_BOTTOM = 26;
-const LAYER_GAP = 92;
-const MAX_COLS = 4;
-const SIDE_HIGHWAY_PAD = 110;
-const TOP_PAD = 44;
-const BOTTOM_PAD = 48;
+const ACTOR_W = 158;
+const ACTOR_H = 54;
+const SUB_COL_GAP = 22;
+const SUB_ROW_GAP = 42;
+const CLUSTER_PAD_X = 24;
+const CLUSTER_PAD_TOP = 38;
+const CLUSTER_PAD_BOTTOM = 22;
+const CLUSTER_GAP_X = 64;
+const CLUSTER_GAP_Y = 74;
+const CANVAS_PAD = 72;
+const MAX_SUB_COLS = 5;
 
 /**
- * Layered Sugiyama-style layout:
- * 1) Sorts nodes inside each layer using barycenter of connected neighbors
- *    so dependent modules align directly beneath their callers.
- * 2) Reserves clean outer LEFT & RIGHT side highways so skip-layer edges
- *    never cut across intermediate layers or behind unrelated cards.
+ * Compute internal topological sub-rows inside a single cluster using
+ * longest-path depth from intra-cluster root nodes (nodes with 0 internal callers).
  */
-function computeLayout(
+function measureCluster(
+  group: DiagramGroup,
+  items: DiagramNode[],
+  edges: DiagramEdge[],
+): { group: DiagramGroup; w: number; h: number; localNodes: PlacedNode[]; rows: number } {
+  const idSet = new Set(items.map((n) => n.id));
+  const internalEdges = edges.filter(
+    (e) => idSet.has(e.source) && idSet.has(e.target) && e.source !== e.target,
+  );
+
+  // Build in-degree & adjacency for topological depth
+  const inAdj = new Map<string, string[]>();
+  const outAdj = new Map<string, string[]>();
+  for (const n of items) {
+    inAdj.set(n.id, []);
+    outAdj.set(n.id, []);
+  }
+  for (const e of internalEdges) {
+    outAdj.get(e.source)?.push(e.target);
+    inAdj.get(e.target)?.push(e.source);
+  }
+
+  // Compute depth safely (guard against cycles with visit limit)
+  const depth = new Map<string, number>();
+  for (const n of items) depth.set(n.id, 0);
+  for (let pass = 0; pass < items.length; pass++) {
+    let changed = false;
+    for (const e of internalEdges) {
+      const nextDepth = (depth.get(e.source) ?? 0) + 1;
+      if (nextDepth <= items.length - 1 && nextDepth > (depth.get(e.target) ?? 0)) {
+        depth.set(e.target, nextDepth);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  // Group into sub-rows (wrapping rows wider than MAX_SUB_COLS)
+  const buckets = new Map<number, DiagramNode[]>();
+  for (const n of items) {
+    const d = depth.get(n.id) ?? 0;
+    const list = buckets.get(d) ?? [];
+    list.push(n);
+    buckets.set(d, list);
+  }
+
+  const orderedRows: DiagramNode[][] = [];
+  for (const key of [...buckets.keys()].sort((a, b) => a - b)) {
+    const rowItems = buckets.get(key) ?? [];
+    rowItems.sort((a, b) => a.label.localeCompare(b.label));
+    for (let i = 0; i < rowItems.length; i += MAX_SUB_COLS) {
+      orderedRows.push(rowItems.slice(i, i + MAX_SUB_COLS));
+    }
+  }
+
+  const isActorLayer = group.id === "EXTERNAL" || group.id === "RUNTIME";
+  const nw = isActorLayer ? ACTOR_W : NODE_W;
+  const nh = isActorLayer ? ACTOR_H : NODE_H;
+  const maxCols = orderedRows.reduce((m, r) => Math.max(m, r.length), 1);
+
+  const w =
+    CLUSTER_PAD_X * 2 + maxCols * nw + Math.max(0, maxCols - 1) * SUB_COL_GAP;
+  const h =
+    CLUSTER_PAD_TOP +
+    CLUSTER_PAD_BOTTOM +
+    orderedRows.length * nh +
+    Math.max(0, orderedRows.length - 1) * SUB_ROW_GAP;
+
+  const localNodes: PlacedNode[] = [];
+  orderedRows.forEach((row, rIdx) => {
+    const rowW = row.length * nw + Math.max(0, row.length - 1) * SUB_COL_GAP;
+    const startX = (w - rowW) / 2;
+    const ny = CLUSTER_PAD_TOP + rIdx * (nh + SUB_ROW_GAP);
+    row.forEach((node, cIdx) => {
+      localNodes.push({
+        node,
+        x: startX + cIdx * (nw + SUB_COL_GAP),
+        y: ny,
+        w: nw,
+        h: nh,
+        subRow: rIdx,
+      });
+    });
+  });
+
+  return { group, w, h, localNodes, rows: orderedRows.length };
+}
+
+/**
+ * Staggered 2D domain grid layout inspired by clean architectural blueprints:
+ *  - Row 0: EXTERNAL (actors centered above API_SESSIONS)
+ *  - Row 1: API_SESSIONS (right-aligned or centered)
+ *  - Row 2: PARSING_INDEXING (left)  +  REPO_INTAKE (right)
+ *  - Row 3: RETRIEVAL_RAG (left)     +  FRONTEND_UI / OTHER (right)
+ *  - Row 4: RUNTIME (left)           +  CONFIG_MODELS (center/right)
+ *  - Row 5: TESTS (optional bottom strip)
+ */
+function compute2DLayout(
   groups: DiagramGroup[],
   nodes: DiagramNode[],
   edges: DiagramEdge[],
-): ComputedLayout {
-  const activeGroups = groups.filter((g) =>
-    nodes.some((n) => n.group === g.id),
-  );
-
+): LayoutResult {
   const byGroup = new Map<string, DiagramNode[]>();
-  for (const g of activeGroups) {
-    byGroup.set(
-      g.id,
-      nodes.filter((n) => n.group === g.id),
-    );
+  for (const g of groups) {
+    const items = nodes.filter((n) => n.group === g.id);
+    if (items.length > 0) byGroup.set(g.id, items);
   }
 
-  // Adjacency for barycenter ordering
-  const neighbors = new Map<string, Set<string>>();
-  for (const n of nodes) neighbors.set(n.id, new Set());
-  for (const e of edges) {
-    neighbors.get(e.source)?.add(e.target);
-    neighbors.get(e.target)?.add(e.source);
+  const measured = new Map<
+    string,
+    ReturnType<typeof measureCluster>
+  >();
+  for (const g of groups) {
+    const items = byGroup.get(g.id);
+    if (!items) continue;
+    measured.set(g.id, measureCluster(g, items, edges));
   }
 
-  // Seed initial order by degree (hub nodes centered nicely)
-  for (const items of byGroup.values()) {
-    items.sort(
-      (a, b) =>
-        (neighbors.get(b.id)?.size ?? 0) - (neighbors.get(a.id)?.size ?? 0) ||
-        a.label.localeCompare(b.label),
-    );
+  // Define staggered story rows
+  const rowDefs: string[][] = [
+    ["EXTERNAL"],
+    ["API_SESSIONS"],
+    ["PARSING_INDEXING", "REPO_INTAKE"],
+    ["RETRIEVAL_RAG", "FRONTEND_UI", "OTHER"],
+    ["RUNTIME", "CONFIG_MODELS"],
+    ["TESTS"],
+  ];
+
+  // Include any unexpected group IDs gracefully
+  const placedSet = new Set(rowDefs.flat());
+  const extras = groups.map((g) => g.id).filter((id) => !placedSet.has(id) && measured.has(id));
+  if (extras.length > 0) rowDefs.push(extras);
+
+  const activeRows = rowDefs
+    .map((ids) => ids.filter((id) => measured.has(id)))
+    .filter((ids) => ids.length > 0);
+
+  let maxRowW = 680;
+  for (const row of activeRows) {
+    const rw =
+      row.reduce((s, id) => s + (measured.get(id)?.w ?? 0), 0) +
+      Math.max(0, row.length - 1) * CLUSTER_GAP_X;
+    if (rw > maxRowW) maxRowW = rw;
   }
 
-  // Two-pass barycenter sweep (top-down then bottom-up)
-  const indexOfNode = new Map<string, number>();
-  const refreshIndices = () => {
-    indexOfNode.clear();
-    for (const g of activeGroups) {
-      const items = byGroup.get(g.id) ?? [];
-      items.forEach((item, idx) => indexOfNode.set(item.id, idx));
+  const totalW = maxRowW + CANVAS_PAD * 2;
+  let cursorY = CANVAS_PAD;
+
+  const clusters: PlacedCluster[] = [];
+  const nodeMap = new Map<string, PlacedNode>();
+
+  for (const row of activeRows) {
+    const rowW =
+      row.reduce((s, id) => s + (measured.get(id)?.w ?? 0), 0) +
+      Math.max(0, row.length - 1) * CLUSTER_GAP_X;
+
+    // Slight right alignment for API_SESSIONS when multi-cluster rows exist below
+    let cursorX =
+      row.length === 1 && row[0] === "EXTERNAL" && measured.has("API_SESSIONS")
+        ? (totalW - (measured.get("API_SESSIONS")?.w ?? rowW)) / 2 +
+          ((measured.get("API_SESSIONS")?.w ?? rowW) - rowW) / 2
+        : (totalW - rowW) / 2;
+
+    if (row.length === 1 && row[0] === "API_SESSIONS") {
+      cursorX = Math.max(CANVAS_PAD, totalW - CANVAS_PAD - rowW);
     }
-  };
-  refreshIndices();
+    if (row.length === 1 && row[0] === "EXTERNAL") {
+      const apiCluster = clusters.find((c) => c.group.id === "API_SESSIONS");
+      const apiW = measured.get("API_SESSIONS")?.w;
+      if (apiW) {
+        cursorX = Math.max(CANVAS_PAD, totalW - CANVAS_PAD - apiW + (apiW - rowW) / 2);
+      } else if (apiCluster) {
+        cursorX = apiCluster.x + (apiCluster.w - rowW) / 2;
+      }
+    }
 
-  for (let pass = 0; pass < 2; pass++) {
-    const order =
-      pass % 2 === 0 ? activeGroups : [...activeGroups].reverse();
-    for (const g of order) {
-      const items = byGroup.get(g.id) ?? [];
-      if (items.length <= 1) continue;
-      items.sort((a, b) => {
-        const calcBary = (id: string) => {
-          const adj = [...(neighbors.get(id) ?? [])];
-          const positions = adj
-            .map((nid) => indexOfNode.get(nid))
-            .filter((v): v is number => v !== undefined);
-          if (positions.length === 0) return indexOfNode.get(id) ?? 0;
-          return positions.reduce((s, v) => s + v, 0) / positions.length;
+    const rowH = row.reduce((m, id) => Math.max(m, measured.get(id)?.h ?? 0), 0);
+
+    for (const id of row) {
+      const m = measured.get(id);
+      if (!m) continue;
+      const offsetY = rowH > m.h && id === "RUNTIME" ? rowH - m.h : 0;
+      const cx = cursorX;
+      const cy = cursorY + offsetY;
+      const placedNodes = m.localNodes.map((ln) => {
+        const abs: PlacedNode = {
+          ...ln,
+          x: cx + ln.x,
+          y: cy + ln.y,
         };
-        return calcBary(a.id) - calcBary(b.id);
+        nodeMap.set(abs.node.id, abs);
+        return abs;
       });
-      refreshIndices();
+      clusters.push({
+        group: m.group,
+        x: cx,
+        y: cy,
+        w: m.w,
+        h: m.h,
+        rows: m.rows,
+        nodes: placedNodes,
+      });
+      cursorX += m.w + CLUSTER_GAP_X;
     }
+
+    cursorY += rowH + CLUSTER_GAP_Y;
   }
 
-  // Measure group boxes
-  const rawBoxes = activeGroups.map((group, layerIdx) => {
-    const items = byGroup.get(group.id) ?? [];
-    const isActorLayer = group.id === "EXTERNAL" || group.id === "RUNTIME";
-    const nodeW = isActorLayer ? ACTOR_W : NODE_W;
-    const nodeH = isActorLayer ? ACTOR_H : NODE_H;
-    const cols = Math.min(items.length, isActorLayer ? 5 : MAX_COLS);
-    const rows = Math.ceil(items.length / cols);
-    const w = GROUP_PAD_X * 2 + cols * nodeW + Math.max(0, cols - 1) * COL_GAP;
-    const h =
-      GROUP_PAD_TOP +
-      GROUP_PAD_BOTTOM +
-      rows * nodeH +
-      Math.max(0, rows - 1) * ROW_GAP;
-    return { group, items, layerIdx, cols, nodeW, nodeH, w, h };
-  });
-
-  const maxBoxW = rawBoxes.reduce((m, b) => Math.max(m, b.w), 520);
-  const totalW = maxBoxW + SIDE_HIGHWAY_PAD * 2;
-  const leftGutterBase = SIDE_HIGHWAY_PAD - 26;
-  const rightGutterBase = totalW - SIDE_HIGHWAY_PAD + 26;
-
-  let cursorY = TOP_PAD;
-  const groupBoxes: GroupBox[] = [];
-  const positionedNodes: PositionedNode[] = [];
-  const nodeMap = new Map<string, PositionedNode>();
-
-  for (const box of rawBoxes) {
-    const gx = (totalW - box.w) / 2;
-    groupBoxes.push({
-      group: box.group,
-      x: gx,
-      y: cursorY,
-      w: box.w,
-      h: box.h,
-      layerIdx: box.layerIdx,
-    });
-
-    box.items.forEach((node, idx) => {
-      const rowIdx = Math.floor(idx / box.cols);
-      const col = idx % box.cols;
-      const itemsInRow = Math.min(
-        box.cols,
-        box.items.length - rowIdx * box.cols,
-      );
-      const rowW =
-        itemsInRow * box.nodeW + Math.max(0, itemsInRow - 1) * COL_GAP;
-      const rowStartX = gx + (box.w - rowW) / 2;
-      const nx = rowStartX + col * (box.nodeW + COL_GAP);
-      const ny = cursorY + GROUP_PAD_TOP + rowIdx * (box.nodeH + ROW_GAP);
-      const placed: PositionedNode = {
-        node,
-        x: nx,
-        y: ny,
-        w: box.nodeW,
-        h: box.nodeH,
-        layerIdx: box.layerIdx,
-        rowIdx,
-      };
-      positionedNodes.push(placed);
-      nodeMap.set(node.id, placed);
-    });
-
-    cursorY += box.h + LAYER_GAP;
-  }
-
-  const totalH = Math.max(460, cursorY - LAYER_GAP + BOTTOM_PAD);
-  return {
-    width: totalW,
-    height: totalH,
-    groupBoxes,
-    nodes: positionedNodes,
-    nodeMap,
-    leftGutterBase,
-    rightGutterBase,
-  };
+  const totalH = Math.max(540, cursorY - CLUSTER_GAP_Y + CANVAS_PAD);
+  return { width: totalW, height: totalH, clusters, nodeMap };
 }
 
 interface RoutedEdge {
@@ -229,127 +305,177 @@ interface RoutedEdge {
   d: string;
   labelX: number;
   labelY: number;
-  isSkip: boolean;
 }
 
 /**
- * Clean orthogonal router:
- * - Same layer & row: clean shallow top arch directly above the cards.
- * - Same layer, different row: gentle stepped vertical path between rows.
- * - Adjacent layers: clean horizontal bus inside the 92px corridor between boxes.
- * - Skip-layer edges (|layerDiff| > 1): routed cleanly outside along LEFT/RIGHT
- *   side highway gutters so they NEVER slice through middle layers or nodes.
+ * Clean orthogonal elbow router with evenly distributed port anchors
+ * so multiple arrows leaving or entering a single node NEVER stack.
  */
-function routeEdges(
+function routeCleanEdges(
   edges: DiagramEdge[],
-  layout: ComputedLayout,
+  layout: LayoutResult,
 ): RoutedEdge[] {
-  const results: RoutedEdge[] = [];
-  let leftLane = 0;
-  let rightLane = 0;
+  const outByNode = new Map<string, DiagramEdge[]>();
+  const inByNode = new Map<string, DiagramEdge[]>();
 
-  // Group adjacent edges by corridor key to spread parallel Y lanes cleanly
-  const corridorCounts = new Map<string, number>();
-  const corridorIndex = new Map<string, number>();
-
-  for (const edge of edges) {
-    const src = layout.nodeMap.get(edge.source);
-    const dst = layout.nodeMap.get(edge.target);
-    if (!src || !dst) continue;
-    const diff = Math.abs(dst.layerIdx - src.layerIdx);
-    if (diff === 1) {
-      const key = `${Math.min(src.layerIdx, dst.layerIdx)}-${Math.max(src.layerIdx, dst.layerIdx)}`;
-      corridorCounts.set(key, (corridorCounts.get(key) ?? 0) + 1);
-    }
+  for (const e of edges) {
+    if (!layout.nodeMap.has(e.source) || !layout.nodeMap.has(e.target)) continue;
+    const outs = outByNode.get(e.source) ?? [];
+    outs.push(e);
+    outByNode.set(e.source, outs);
+    const ins = inByNode.get(e.target) ?? [];
+    ins.push(e);
+    inByNode.set(e.target, ins);
   }
 
-  for (const edge of edges) {
+  // Sort outgoing/incoming edges by target/source X to minimize crossings!
+  for (const list of outByNode.values()) {
+    list.sort((a, b) => {
+      const pa = layout.nodeMap.get(a.target);
+      const pb = layout.nodeMap.get(b.target);
+      return (pa?.x ?? 0) - (pb?.x ?? 0);
+    });
+  }
+  for (const list of inByNode.values()) {
+    list.sort((a, b) => {
+      const pa = layout.nodeMap.get(a.source);
+      const pb = layout.nodeMap.get(b.source);
+      return (pa?.x ?? 0) - (pb?.x ?? 0);
+    });
+  }
+
+  const portOffset = (list: DiagramEdge[] | undefined, edge: DiagramEdge, width: number) => {
+    if (!list || list.length <= 1) return 0;
+    const idx = list.indexOf(edge);
+    const usable = Math.min(width - 28, list.length * 16);
+    return (idx / (list.length - 1) - 0.5) * usable;
+  };
+
+  return edges.map((edge, globalIdx) => {
     const src = layout.nodeMap.get(edge.source);
     const dst = layout.nodeMap.get(edge.target);
-    if (!src || !dst) continue;
+    if (!src || !dst) return null;
 
-    const layerDiff = dst.layerIdx - src.layerIdx;
-    const absDiff = Math.abs(layerDiff);
-    const sx = src.x + src.w / 2;
-    const dx = dst.x + dst.w / 2;
+    const sx = src.x + src.w / 2 + portOffset(outByNode.get(edge.source), edge, src.w);
+    const dx = dst.x + dst.w / 2 + portOffset(inByNode.get(edge.target), edge, dst.w);
 
-    // 1. Same layer
-    if (absDiff === 0) {
-      if (src.rowIdx === dst.rowIdx) {
-        const yTop = src.y;
-        const arch = yTop - 16;
-        const d = `M ${sx} ${yTop} L ${sx} ${arch} L ${dx} ${arch} L ${dx} ${yTop}`;
-        results.push({ edge, d, labelX: (sx + dx) / 2, labelY: arch, isSkip: false });
-      } else {
-        const down = dst.y > src.y;
-        const sy = down ? src.y + src.h : src.y;
-        const dy = down ? dst.y : dst.y + dst.h;
-        const midY = (sy + dy) / 2;
-        const d = `M ${sx} ${sy} L ${sx} ${midY} L ${dx} ${midY} L ${dx} ${dy}`;
-        results.push({ edge, d, labelX: (sx + dx) / 2, labelY: midY, isSkip: false });
-      }
-      continue;
+    const sameRow = Math.abs(src.y - dst.y) < 10;
+    const goingDown = dst.y > src.y;
+
+    if (sameRow) {
+      const sy = src.y;
+      const dy = dst.y;
+      const lift = 18 + (globalIdx % 2) * 8;
+      const midY = sy - lift;
+      const d = `M ${sx} ${sy} L ${sx} ${midY} L ${dx} ${midY} L ${dx} ${dy}`;
+      return { edge, d, labelX: (sx + dx) / 2, labelY: midY };
     }
-
-    // 2. Skip-layer edge → route around LEFT or RIGHT outer side highway!
-    if (absDiff > 1) {
-      const srcCenterX = sx;
-      const midCanvasX = layout.width / 2;
-      const useLeft = srcCenterX <= midCanvasX;
-      const laneIdx = useLeft ? leftLane++ % 7 : rightLane++ % 7;
-      const busX = useLeft
-        ? layout.leftGutterBase - laneIdx * 10
-        : layout.rightGutterBase + laneIdx * 10;
-
-      const srcEdgeX = useLeft ? src.x : src.x + src.w;
-      const srcEdgeY = src.y + src.h / 2;
-      const dstEdgeX = useLeft ? dst.x : dst.x + dst.w;
-      const dstEdgeY = dst.y + dst.h / 2;
-
-      const d = `M ${srcEdgeX} ${srcEdgeY} L ${busX} ${srcEdgeY} L ${busX} ${dstEdgeY} L ${dstEdgeX} ${dstEdgeY}`;
-      results.push({
-        edge,
-        d,
-        labelX: busX,
-        labelY: (srcEdgeY + dstEdgeY) / 2,
-        isSkip: true,
-      });
-      continue;
-    }
-
-    // 3. Adjacent layers → crisp spread-out rounded orthogonal bus in corridor
-    const goingDown = layerDiff > 0;
-    const key = `${Math.min(src.layerIdx, dst.layerIdx)}-${Math.max(src.layerIdx, dst.layerIdx)}`;
-    const idx = corridorIndex.get(key) ?? 0;
-    corridorIndex.set(key, idx + 1);
-    const total = corridorCounts.get(key) ?? 1;
-    const laneSlot = total === 1 ? 0 : (idx / (total - 1) - 0.5) * 44;
 
     const sy = goingDown ? src.y + src.h : src.y;
     const dy = goingDown ? dst.y : dst.y + dst.h;
-    const midY = (sy + dy) / 2 + laneSlot;
-    const r = Math.min(8, Math.abs(dx - sx) / 2, Math.abs(midY - sy) / 2);
+    const sameCluster = src.node.group === dst.node.group;
 
+    // Fan-out inside a cluster uses a tight clean bus just below parent
+    const gap = Math.abs(dy - sy);
+    let midY: number;
+    if (sameCluster) {
+      midY = goingDown ? sy + Math.min(20, gap * 0.48) : sy - Math.min(20, gap * 0.48);
+    } else {
+      const jitter = ((globalIdx % 5) - 2) * 7;
+      midY = sy + (dy - sy) * 0.5 + jitter;
+    }
+
+    const r = Math.min(8, Math.abs(dx - sx) / 2, Math.abs(midY - sy) / 2, Math.abs(dy - midY) / 2);
     if (Math.abs(dx - sx) < 4 || r < 2) {
       const d = `M ${sx} ${sy} L ${dx} ${dy}`;
-      results.push({ edge, d, labelX: (sx + dx) / 2, labelY: midY, isSkip: false });
-    } else {
-      const dirX = dx > sx ? 1 : -1;
-      const dirY1 = midY > sy ? 1 : -1;
-      const dirY2 = dy > midY ? 1 : -1;
-      const d = [
-        `M ${sx} ${sy}`,
-        `L ${sx} ${midY - dirY1 * r}`,
-        `Q ${sx} ${midY} ${sx + dirX * r} ${midY}`,
-        `L ${dx - dirX * r} ${midY}`,
-        `Q ${dx} ${midY} ${dx} ${midY + dirY2 * r}`,
-        `L ${dx} ${dy}`,
-      ].join(" ");
-      results.push({ edge, d, labelX: (sx + dx) / 2, labelY: midY, isSkip: false });
+      return { edge, d, labelX: (sx + dx) / 2, labelY: (sy + dy) / 2 };
     }
-  }
 
-  return results;
+    const dirX = dx > sx ? 1 : -1;
+    const dirY1 = midY > sy ? 1 : -1;
+    const dirY2 = dy > midY ? 1 : -1;
+    const d = [
+      `M ${sx} ${sy}`,
+      `L ${sx} ${midY - dirY1 * r}`,
+      `Q ${sx} ${midY} ${sx + dirX * r} ${midY}`,
+      `L ${dx - dirX * r} ${midY}`,
+      `Q ${dx} ${midY} ${dx} ${midY + dirY2 * r}`,
+      `L ${dx} ${dy}`,
+    ].join(" ");
+
+    return {
+      edge,
+      d,
+      labelX: (sx + dx) / 2,
+      labelY: midY,
+    };
+  }).filter((item): item is RoutedEdge => item !== null);
+}
+
+function buildStandaloneSvg(
+  layout: LayoutResult,
+  routed: RoutedEdge[],
+  showLabels: boolean,
+): string {
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const clusterSvg = layout.clusters
+    .map((c) => {
+      const isActor = c.group.id === "EXTERNAL" || c.group.id === "RUNTIME";
+      if (isActor) return "";
+      const fill = CLUSTER_COLORS[c.group.id] ?? "rgba(186,194,162,0.5)";
+      const tagW = Math.max(118, c.group.label.length * 7.8 + 20);
+      return [
+        `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="12" fill="${fill}" stroke="#171a16" stroke-width="1.4"/>`,
+        `<rect x="${c.x + 12}" y="${c.y - 10}" width="${tagW}" height="20" rx="3" fill="#171a16"/>`,
+        `<text x="${c.x + 22}" y="${c.y + 3.5}" fill="#e6eed0" font-size="9.5" font-weight="700" font-family="Courier New, monospace" letter-spacing="0.09em">${esc(c.group.label)}</text>`,
+      ].join("");
+    })
+    .join("");
+
+  const edgesSvg = routed
+    .map(({ edge, d, labelX, labelY }) => {
+      const dash = edge.style === "dashed" ? ' stroke-dasharray="5 4"' : "";
+      const labelEl = showLabels
+        ? `<rect x="${labelX - edge.label.length * 2.9 - 5}" y="${labelY - 7}" width="${edge.label.length * 5.8 + 10}" height="14" rx="3" fill="#949d7d" fill-opacity="0.92"/><text x="${labelX}" y="${labelY + 3}" text-anchor="middle" fill="#2a3026" font-size="8.5" font-weight="700" font-family="Courier New, monospace">${esc(edge.label)}</text>`
+        : "";
+      return `<path d="${d}" fill="none" stroke="#171a16" stroke-width="1.35" stroke-opacity="0.62"${dash} marker-end="url(#exportArrow)"/>${labelEl}`;
+    })
+    .join("");
+
+  const nodesSvg = [...layout.nodeMap.values()]
+    .map(({ node, x, y, w, h }) => {
+      const isActor = node.kind === "actor";
+      const rx = isActor ? h / 2 : 7;
+      const fill = isActor ? "#dfe6c7" : "#cdd5b4";
+      const textX = isActor ? x + w / 2 : x + 12;
+      const anchor = isActor ? ' text-anchor="middle"' : "";
+      const fileY = isActor ? y + 36 : y + 46;
+      const labelY = isActor ? y + 22 : y + 28;
+      return [
+        `<rect x="${x - 3}" y="${y + 3}" width="${w}" height="${h}" rx="${rx}" fill="rgba(23,26,22,0.18)"/>`,
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="#171a16" stroke-width="1.5"/>`,
+        `<text x="${textX}" y="${labelY}"${anchor} fill="#171a16" font-size="11.5" font-weight="800" font-family="Helvetica Neue, Arial, sans-serif">${esc(node.label)}</text>`,
+        `<text x="${textX}" y="${fileY}"${anchor} fill="#393f34" font-size="9.5" font-weight="600" font-family="Courier New, monospace">${esc(node.file)}</text>`,
+      ].join("");
+    })
+    .join("");
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}">`,
+    `<defs><marker id="exportArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#171a16"/></marker></defs>`,
+    `<rect width="${layout.width}" height="${layout.height}" fill="#949d7d"/>`,
+    clusterSvg,
+    edgesSvg,
+    nodesSvg,
+    `<text x="${layout.width - 18}" y="${layout.height - 14}" text-anchor="end" fill="#2a3026" font-size="10" font-weight="700" font-family="Courier New, monospace">MURPHY ARCHITECTURE FLOW</text>`,
+    `</svg>`,
+  ].join("");
 }
 
 function ArchitectureDiagram({
@@ -360,11 +486,12 @@ function ArchitectureDiagram({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [includeTests, setIncludeTests] = useState(false);
-  const [edgeMode, setEdgeMode] = useState<"clean" | "all">("clean");
+  const [showFrontend, setShowFrontend] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
   const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(0.78);
+  const [zoom, setZoom] = useState(0.82);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragState = useRef<{
     startX: number;
@@ -381,6 +508,11 @@ function ArchitectureDiagram({
       .then((res) => {
         if (cancelled) return;
         setData(res);
+        // Auto-show frontend if repository is frontend-only
+        const hasBackend = res.nodes.some(
+          (n) => n.group !== "FRONTEND_UI" && n.kind === "module",
+        );
+        if (!hasBackend) setShowFrontend(true);
         setError(null);
         setLoading(false);
       })
@@ -399,15 +531,28 @@ function ArchitectureDiagram({
     };
   }, [sessionId, includeTests]);
 
+  const hasFrontendGroup = useMemo(
+    () => Boolean(data?.groups.some((g) => g.id === "FRONTEND_UI")),
+    [data],
+  );
+
   const visibleNodes = useMemo(() => {
     if (!data) return [];
-    return data.nodes.filter((n) => !hiddenGroups.has(n.group));
-  }, [data, hiddenGroups]);
+    return data.nodes.filter((n) => {
+      if (hiddenGroups.has(n.group)) return false;
+      if (!showFrontend && n.group === "FRONTEND_UI") return false;
+      return true;
+    });
+  }, [data, hiddenGroups, showFrontend]);
 
   const visibleGroups = useMemo(() => {
     if (!data) return [];
-    return data.groups.filter((g) => !hiddenGroups.has(g.id));
-  }, [data, hiddenGroups]);
+    return data.groups.filter((g) => {
+      if (hiddenGroups.has(g.id)) return false;
+      if (!showFrontend && g.id === "FRONTEND_UI") return false;
+      return true;
+    });
+  }, [data, hiddenGroups, showFrontend]);
 
   const visibleNodeIds = useMemo(
     () => new Set(visibleNodes.map((n) => n.id)),
@@ -422,12 +567,12 @@ function ArchitectureDiagram({
   }, [data, visibleNodeIds]);
 
   const layout = useMemo(
-    () => computeLayout(visibleGroups, visibleNodes, visibleEdges),
+    () => compute2DLayout(visibleGroups, visibleNodes, visibleEdges),
     [visibleGroups, visibleNodes, visibleEdges],
   );
 
   const routedEdges = useMemo(
-    () => routeEdges(visibleEdges, layout),
+    () => routeCleanEdges(visibleEdges, layout),
     [visibleEdges, layout],
   );
 
@@ -437,9 +582,7 @@ function ArchitectureDiagram({
     const incoming = new Set<string>();
     const outgoing = new Set<string>();
     const edgeIds = new Set<string>();
-    if (!activeFocusId) {
-      return { incoming, outgoing, edgeIds };
-    }
+    if (!activeFocusId) return { incoming, outgoing, edgeIds };
     for (const edge of visibleEdges) {
       if (edge.target === activeFocusId) {
         incoming.add(edge.source);
@@ -458,32 +601,27 @@ function ArchitectureDiagram({
     [selectedId, layout.nodeMap],
   );
 
-  const selectedIncoming: DiagramEdge[] = useMemo(
-    () =>
-      selectedId ? visibleEdges.filter((e) => e.target === selectedId) : [],
+  const selectedIncoming = useMemo(
+    () => (selectedId ? visibleEdges.filter((e) => e.target === selectedId) : []),
     [selectedId, visibleEdges],
   );
 
-  const selectedOutgoing: DiagramEdge[] = useMemo(
-    () =>
-      selectedId ? visibleEdges.filter((e) => e.source === selectedId) : [],
+  const selectedOutgoing = useMemo(
+    () => (selectedId ? visibleEdges.filter((e) => e.source === selectedId) : []),
     [selectedId, visibleEdges],
   );
 
   const toggleGroup = (gid: string) => {
     setHiddenGroups((prev) => {
       const next = new Set(prev);
-      if (next.has(gid)) {
-        next.delete(gid);
-      } else {
-        next.add(gid);
-      }
+      if (next.has(gid)) next.delete(gid);
+      else next.add(gid);
       return next;
     });
   };
 
   const resetView = () => {
-    setZoom(0.78);
+    setZoom(0.82);
     setPan({ x: 0, y: 0 });
   };
 
@@ -519,69 +657,8 @@ function ArchitectureDiagram({
 
   const handleExportSvg = () => {
     if (!data) return;
-    const esc = (s: string) =>
-      s
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const groupSvg = layout.groupBoxes
-      .map((box) => {
-        const tagW = Math.max(126, box.group.label.length * 8.2 + 24);
-        const isActor =
-          box.group.id === "EXTERNAL" || box.group.id === "RUNTIME";
-        const fill = isActor
-          ? "rgba(23,26,22,0.06)"
-          : "rgba(186,194,162,0.72)";
-        const dash = isActor ? ' stroke-dasharray="5 4"' : "";
-        return [
-          `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="8" fill="${fill}" stroke="#171a16" stroke-width="1.5"${dash}/>`,
-          `<rect x="${box.x + 12}" y="${box.y - 11}" width="${tagW}" height="22" rx="3" fill="#171a16"/>`,
-          `<text x="${box.x + 22}" y="${box.y + 4}" fill="#e6eed0" font-size="10" font-weight="700" font-family="Courier New, monospace" letter-spacing="0.09em">${esc(box.group.label)}</text>`,
-        ].join("");
-      })
-      .join("");
-
-    const exportEdges =
-      edgeMode === "clean" ? routedEdges.filter((r) => !r.isSkip) : routedEdges;
-
-    const edgesSvg = exportEdges
-      .map(({ edge, d }) => {
-        const dash = edge.style === "dashed" ? ' stroke-dasharray="5 4"' : "";
-        return `<path d="${d}" fill="none" stroke="#171a16" stroke-width="1.25" stroke-opacity="0.52"${dash} marker-end="url(#exportArrow)"/>`;
-      })
-      .join("");
-
-    const nodesSvg = layout.nodes
-      .map((placed) => {
-        const { node, x, y, w, h } = placed;
-        const isActor = node.kind === "actor";
-        const rx = isActor ? Math.min(w, h) / 2 : 5;
-        const fill = isActor ? "#e1e8c9" : "#cdd5b4";
-        const dash = isActor ? ' stroke-dasharray="5 4"' : "";
-        const textX = isActor ? x + w / 2 : x + 12;
-        const anchor = isActor ? ' text-anchor="middle"' : "";
-        return [
-          `<rect x="${x - 3}" y="${y + 3}" width="${w}" height="${h}" rx="${rx}" fill="rgba(23,26,22,0.18)"/>`,
-          `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="#171a16" stroke-width="1.5"${dash}/>`,
-          `<text x="${textX}" y="${y + 28}"${anchor} fill="#171a16" font-size="12" font-weight="800" font-family="Helvetica Neue, Arial, sans-serif">${esc(node.label)}</text>`,
-          `<text x="${textX}" y="${y + 46}"${anchor} fill="#393f34" font-size="10" font-weight="600" font-family="Courier New, monospace">${esc(node.file)}</text>`,
-        ].join("");
-      })
-      .join("");
-
-    const standalone = [
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}">`,
-      `<defs><marker id="exportArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#171a16"/></marker></defs>`,
-      `<rect width="${layout.width}" height="${layout.height}" fill="#949d7d"/>`,
-      groupSvg,
-      edgesSvg,
-      nodesSvg,
-      `</svg>`,
-    ].join("");
-
-    const blob = new Blob([standalone], { type: "image/svg+xml;charset=utf-8" });
+    const svg = buildStandaloneSvg(layout, routedEdges, showLabels);
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -590,11 +667,44 @@ function ArchitectureDiagram({
     URL.revokeObjectURL(url);
   };
 
+  const handleExportPng = () => {
+    if (!data) return;
+    const scale = 2; // Crisp Retina 2× PNG
+    const svg = buildStandaloneSvg(layout, routedEdges, showLabels);
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = new window.Image();
+
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(layout.width * scale);
+      canvas.height = Math.round(layout.height * scale);
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const link = document.createElement("a");
+          link.href = pngUrl;
+          link.download = `${data.repository_name}-architecture.png`;
+          link.click();
+          URL.revokeObjectURL(pngUrl);
+        }, "image/png");
+      }
+      URL.revokeObjectURL(url);
+    };
+
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  };
+
   if (loading) {
     return (
       <div className="arch-state">
         <Loader2 size={16} className="loading-icon" aria-hidden="true" />
-        <span>ANALYZING REPOSITORY ARCHITECTURE...</span>
+        <span>BUILDING ARCHITECTURE FLOW...</span>
       </div>
     );
   }
@@ -607,25 +717,38 @@ function ArchitectureDiagram({
     );
   }
 
+  const allPlacedNodes = [...layout.nodeMap.values()];
+
   return (
     <div className="arch-root">
       {/* Toolbar */}
       <div className="arch-toolbar">
         <div className="arch-group-filters">
-          {data.groups.map((group) => {
-            const hidden = hiddenGroups.has(group.id);
-            return (
-              <button
-                key={group.id}
-                type="button"
-                className={`arch-filter-chip${hidden ? " is-hidden" : ""}`}
-                onClick={() => toggleGroup(group.id)}
-                title={group.description}
-              >
-                {group.label}
-              </button>
-            );
-          })}
+          {data.groups
+            .filter((g) => g.id !== "FRONTEND_UI")
+            .map((group) => {
+              const hidden = hiddenGroups.has(group.id);
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  className={`arch-filter-chip${hidden ? " is-hidden" : ""}`}
+                  onClick={() => toggleGroup(group.id)}
+                  title={group.description}
+                >
+                  {group.label}
+                </button>
+              );
+            })}
+          {hasFrontendGroup && (
+            <button
+              type="button"
+              className={`arch-ctrl-btn${showFrontend ? " is-active" : ""}`}
+              onClick={() => setShowFrontend((prev) => !prev)}
+            >
+              {showFrontend ? "HIDE UI" : "+ FRONTEND"}
+            </button>
+          )}
           <label className="arch-tests-toggle">
             <input
               type="checkbox"
@@ -637,19 +760,16 @@ function ArchitectureDiagram({
             />
             TESTS
           </label>
+          <button
+            type="button"
+            className={`arch-ctrl-btn${showLabels ? " is-active" : ""}`}
+            onClick={() => setShowLabels((prev) => !prev)}
+          >
+            LABELS
+          </button>
         </div>
 
         <div className="arch-view-controls">
-          <button
-            type="button"
-            className={`arch-ctrl-btn${edgeMode === "clean" ? " is-active" : ""}`}
-            onClick={() =>
-              setEdgeMode((prev) => (prev === "clean" ? "all" : "clean"))
-            }
-            title="Toggle between clean primary flow and all skip-layer highways"
-          >
-            {edgeMode === "clean" ? "CLEAN VIEW" : "ALL LINKS"}
-          </button>
           <span className="arch-stats">
             {visibleNodes.length} NODES · {visibleEdges.length} LINKS
           </span>
@@ -686,14 +806,24 @@ function ArchitectureDiagram({
             type="button"
             className="arch-ctrl-btn arch-export-btn"
             onClick={handleExportSvg}
+            title="Export vector SVG"
           >
             <Download size={12} aria-hidden="true" />
             SVG
           </button>
+          <button
+            type="button"
+            className="arch-ctrl-btn arch-export-png"
+            onClick={handleExportPng}
+            title="Export crisp 2x PNG image"
+          >
+            <ImageIcon size={12} aria-hidden="true" />
+            PNG
+          </button>
         </div>
       </div>
 
-      {/* Interactive canvas + inspector drawer */}
+      {/* Main canvas + inspector */}
       <div className="arch-body">
         <div
           className="arch-canvas"
@@ -703,9 +833,7 @@ function ArchitectureDiagram({
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
           onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              setSelectedId(null);
-            }
+            if (event.target === event.currentTarget) setSelectedId(null);
           }}
         >
           <div
@@ -729,8 +857,8 @@ function ArchitectureDiagram({
                   viewBox="0 0 10 10"
                   refX="8.5"
                   refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
+                  markerWidth="6.2"
+                  markerHeight="6.2"
                   orient="auto-start-reverse"
                 >
                   <path d="M 0 1 L 10 5 L 0 9 z" fill="#171a16" />
@@ -759,73 +887,98 @@ function ArchitectureDiagram({
                 </marker>
               </defs>
 
-              {/* Layer group boxes */}
-              {layout.groupBoxes.map((box) => {
+              {/* Tinted domain cluster zones */}
+              {layout.clusters.map((cluster) => {
                 const isActor =
-                  box.group.id === "EXTERNAL" || box.group.id === "RUNTIME";
-                const tagW = Math.max(126, box.group.label.length * 8.2 + 24);
+                  cluster.group.id === "EXTERNAL" ||
+                  cluster.group.id === "RUNTIME";
+                if (isActor) return null;
+                const tagW = Math.max(
+                  120,
+                  cluster.group.label.length * 7.8 + 20,
+                );
                 return (
-                  <g key={box.group.id}>
+                  <g key={cluster.group.id}>
                     <rect
-                      x={box.x}
-                      y={box.y}
-                      width={box.w}
-                      height={box.h}
-                      rx={8}
+                      x={cluster.x}
+                      y={cluster.y}
+                      width={cluster.w}
+                      height={cluster.h}
+                      rx={12}
                       fill={
-                        isActor
-                          ? "rgba(23, 26, 22, 0.06)"
-                          : "rgba(186, 194, 162, 0.56)"
+                        CLUSTER_COLORS[cluster.group.id] ??
+                        "rgba(186,194,162,0.5)"
                       }
                       stroke="#171a16"
-                      strokeWidth={1.5}
-                      strokeDasharray={isActor ? "5 4" : undefined}
+                      strokeWidth={1.4}
                     />
                     <rect
-                      x={box.x + 12}
-                      y={box.y - 11}
+                      x={cluster.x + 12}
+                      y={cluster.y - 10}
                       width={tagW}
-                      height={22}
+                      height={20}
                       rx={3}
                       fill="#171a16"
                     />
                     <text
-                      x={box.x + 22}
-                      y={box.y + 4}
+                      x={cluster.x + 22}
+                      y={cluster.y + 3.5}
                       fill="#e6eed0"
-                      fontSize={10}
+                      fontSize={9.5}
                       fontWeight={700}
                       fontFamily="Courier New, monospace"
                       letterSpacing="0.09em"
                     >
-                      {box.group.label}
+                      {cluster.group.label}
                     </text>
                   </g>
                 );
               })}
 
-              {/* Non-highlighted base edges first (underneath highlighted paths) */}
-              {routedEdges.map(({ edge, d, isSkip }) => {
+              {/* Base edges */}
+              {routedEdges.map(({ edge, d, labelX, labelY }) => {
                 const isHighlighted =
                   activeFocusId !== null && related.edgeIds.has(edge.id);
                 if (isHighlighted) return null;
-                if (edgeMode === "clean" && isSkip) return null;
-
                 return (
-                  <path
-                    key={edge.id}
-                    d={d}
-                    fill="none"
-                    stroke="#171a16"
-                    strokeWidth={1.15}
-                    strokeOpacity={activeFocusId ? 0.08 : isSkip ? 0.22 : 0.36}
-                    strokeDasharray={edge.style === "dashed" ? "5 4" : undefined}
-                    markerEnd="url(#murphyArrow)"
-                  />
+                  <g key={edge.id} opacity={activeFocusId ? 0.12 : 0.72}>
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke="#171a16"
+                      strokeWidth={1.25}
+                      strokeDasharray={edge.style === "dashed" ? "5 4" : undefined}
+                      markerEnd="url(#murphyArrow)"
+                    />
+                    {showLabels && !activeFocusId && (
+                      <g>
+                        <rect
+                          x={labelX - edge.label.length * 2.8 - 5}
+                          y={labelY - 7}
+                          width={edge.label.length * 5.6 + 10}
+                          height={14}
+                          rx={3}
+                          fill="#949d7d"
+                          fillOpacity={0.9}
+                        />
+                        <text
+                          x={labelX}
+                          y={labelY + 3}
+                          textAnchor="middle"
+                          fontSize={8.5}
+                          fontWeight={700}
+                          fontFamily="Courier New, monospace"
+                          fill="#252b22"
+                        >
+                          {edge.label}
+                        </text>
+                      </g>
+                    )}
+                  </g>
                 );
               })}
 
-              {/* Highlighted upstream/downstream edges on top with labels */}
+              {/* Highlighted upstream/downstream edges on top */}
               {routedEdges.map(({ edge, d, labelX, labelY }) => {
                 const isHighlighted =
                   activeFocusId !== null && related.edgeIds.has(edge.id);
@@ -872,8 +1025,8 @@ function ArchitectureDiagram({
               })}
             </svg>
 
-            {/* Interactive HTML node cards */}
-            {layout.nodes.map((placed) => {
+            {/* Interactive node cards */}
+            {allPlacedNodes.map((placed) => {
               const { node } = placed;
               const isSelected = selectedId === node.id;
               const isIncoming = related.incoming.has(node.id);
@@ -1036,7 +1189,7 @@ function ArchitectureDiagram({
           <i className="leg-out" /> DEPENDENCY (DOWNSTREAM)
         </span>
         <span>
-          CLEAN VIEW HIDES SKIP-LAYER HIGHWAYS UNTIL HOVER/CLICK · DRAG TO PAN · SCROLL TO ZOOM
+          CORE BACKEND FLOW BY DEFAULT · CLICK + FRONTEND FOR FULL STACK · EXPORT SVG OR 2× PNG
         </span>
       </div>
     </div>

@@ -126,6 +126,16 @@
   color: #fff6f1;
 }
 
+.arch-export-png {
+  background: var(--orange);
+  color: #fff6f1;
+  border-color: var(--ink);
+}
+
+.arch-export-png:hover {
+  background: var(--orange-hover);
+}
+
 .arch-zoom-label {
   min-width: 36px;
   text-align: center;

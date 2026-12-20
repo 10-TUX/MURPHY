@@ -76,10 +76,9 @@ def test_architecture_service_builds_groups_nodes_and_edges(tmp_path):
 
     group_ids = [g.id for g in diagram.groups]
     assert "EXTERNAL" in group_ids
-    assert "ENTRYPOINTS" in group_ids
-    assert "API_ROUTING" in group_ids
-    assert "SERVICES_CORE" in group_ids
-    assert "MODELS_SCHEMAS" in group_ids
+    assert "API_SESSIONS" in group_ids
+    assert "PARSING_INDEXING" in group_ids
+    assert "CONFIG_MODELS" in group_ids
 
 
 def test_architecture_service_includes_tests_and_truncates(tmp_path):

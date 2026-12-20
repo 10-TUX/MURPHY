@@ -1,8 +1,8 @@
 """MURPHY - Architecture Diagram Service.
 
-Statically analyzes a repository to produce a layered node-and-edge flow
-diagram showing modules, logical groups, and internal dependencies.
-No LLM calls are required.
+Statically analyzes a repository to produce a clean 2D semantic-domain
+architecture flow diagram showing logical clusters, hierarchical modules,
+and labeled dependency edges. No LLM calls are required.
 """
 
 from __future__ import annotations
@@ -23,26 +23,26 @@ from app.utils.language_detector import detect_language
 
 
 GROUP_META: dict[str, tuple[str, str]] = {
-    "EXTERNAL": ("EXTERNAL ACTORS", "Clients and callers sending requests"),
-    "ENTRYPOINTS": ("ENTRYPOINTS", "Application bootstrap and top-level runners"),
-    "API_ROUTING": ("API & ROUTING", "HTTP endpoints, routers, and controllers"),
-    "SERVICES_CORE": ("SERVICES & CORE", "Business logic, RAG pipeline, and orchestration"),
-    "RUNTIME": ("EXTERNAL RUNTIMES", "LLM APIs, embedding models, and vector stores"),
-    "MODELS_SCHEMAS": ("MODELS & SCHEMAS", "Backend data structures and Pydantic schemas"),
-    "UTILS_PARSERS": ("PARSERS & UTILS", "Language parsers, cleaners, and shared helpers"),
-    "FRONTEND_UI": ("FRONTEND & UI", "Pages, components, types, and browser API client"),
+    "EXTERNAL": ("ACTORS", "Users and external clients invoking the system"),
+    "API_SESSIONS": ("API AND SESSIONS", "Entrypoint, route handlers, and session lifecycle"),
+    "PARSING_INDEXING": ("PARSING AND INDEXING", "Source parsing, chunking, and document indexing"),
+    "REPO_INTAKE": ("REPOSITORY INTAKE", "Archive extraction, file discovery, and workspaces"),
+    "RETRIEVAL_RAG": ("RETRIEVAL AND ANSWERS", "RAG pipeline, prompts, embeddings, vector store, LLM"),
+    "CONFIG_MODELS": ("CONFIGURATION AND MODELS", "Application settings, schemas, and data models"),
+    "RUNTIME": ("EXTERNAL RUNTIMES", "External LLM and embedding providers"),
+    "FRONTEND_UI": ("FRONTEND AND UI", "Pages, components, types, and browser API client"),
+    "OTHER": ("SUPPORTING MODULES", "Additional repository modules"),
     "TESTS": ("TESTS", "Automated unit and integration test suites"),
-    "OTHER": ("OTHER MODULES", "Supporting repository modules"),
 }
 
 GROUP_ORDER = [
     "EXTERNAL",
-    "ENTRYPOINTS",
-    "API_ROUTING",
-    "SERVICES_CORE",
+    "API_SESSIONS",
+    "PARSING_INDEXING",
+    "REPO_INTAKE",
+    "RETRIEVAL_RAG",
+    "CONFIG_MODELS",
     "RUNTIME",
-    "MODELS_SCHEMAS",
-    "UTILS_PARSERS",
     "FRONTEND_UI",
     "OTHER",
     "TESTS",
@@ -63,10 +63,44 @@ def _normalize_rel(path: Path, repo_root: Path) -> str:
 def _humanize_name(rel_path: str) -> str:
     p = Path(rel_path)
     stem = p.stem
+    lower_stem = stem.lower()
+
+    # Friendly concise titles for common architectural modules
+    exact_map = {
+        "main": "FastAPI App",
+        "app": "App Entry",
+        "config": "Application Settings",
+        "api_models": "API Schemas",
+        "parsed_file": "Parsed File Model",
+        "file_metadata": "File Metadata",
+        "session_service": "Session Registry",
+        "repository_indexing_service": "Repository Indexer",
+        "indexing_service": "Document Indexing",
+        "chunking_service": "Code Chunking",
+        "repository_service": "Repository Handling",
+        "temporary_workspace": "Temporary Workspace",
+        "rag_service": "RAG Pipeline",
+        "llm_service": "LLM Service",
+        "prompt_service": "Prompt Construction",
+        "vector_store_service": "FAISS Vector Store",
+        "embedding_service": "Embedding Provider",
+        "python_parser": "Python Parser",
+        "generic_parser": "Generic Parser",
+        "architecture_service": "Architecture Graph",
+    }
+    if lower_stem in exact_map:
+        return exact_map[lower_stem]
+
     if stem == "__init__":
         parent = p.parent.name or "root"
         return f"{parent.replace('_', ' ').replace('-', ' ').title()} Package"
-    # Split camelCase, snake_case, and kebab-case cleanly
+
+    # Append API suffix for concise router names inside api/
+    parts_lower = [part.lower() for part in p.parts]
+    if any(part in {"api", "routes", "routers"} for part in parts_lower):
+        base = stem.replace("_", " ").replace("-", " ").title()
+        return base if base.endswith("API") else f"{base} API"
+
     words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", stem)
     words = words.replace("_", " ").replace("-", " ")
     cleaned = " ".join(
@@ -93,57 +127,95 @@ def _classify_group(rel_path: str) -> str:
     p = Path(rel_path)
     parts = [part.lower() for part in p.parts]
     name = p.name.lower()
+    stem = p.stem.lower()
 
     if _is_test_path(rel_path):
         return "TESTS"
     if any(part in {"frontend", "components", "pages", "views", "ui"} for part in parts):
         return "FRONTEND_UI"
-    if name in {"main.py", "app.py", "server.py", "index.ts", "index.tsx", "index.js", "main.tsx", "main.ts"}:
-        return "ENTRYPOINTS"
+    if name in {"main.py", "app.py", "server.py"}:
+        return "API_SESSIONS"
     if any(part in {"api", "routes", "routers", "controllers", "endpoints"} for part in parts):
-        return "API_ROUTING"
-    if any(part in {"models", "schemas", "types", "entities"} for part in parts):
-        return "MODELS_SCHEMAS"
-    if any(part in {"parsers", "utils", "helpers", "lib", "common"} for part in parts):
-        return "UTILS_PARSERS"
-    if any(part in {"services", "core", "pipeline", "logic", "usecases"} for part in parts):
-        return "SERVICES_CORE"
+        return "API_SESSIONS"
+    if "session" in stem:
+        return "API_SESSIONS"
+    if any(k in stem for k in ("rag", "llm", "prompt", "vector_store", "embedding", "retriev")):
+        return "RETRIEVAL_RAG"
+    if any(part in {"models", "schemas", "entities"} for part in parts) or stem in {"config", "settings"}:
+        return "CONFIG_MODELS"
+    if any(part in {"parsers"} for part in parts) or any(k in stem for k in ("chunk", "indexing", "parser")):
+        return "PARSING_INDEXING"
+    if any(k in stem for k in ("repository_service", "workspace", "code_cleaner", "language_detector", "discovery", "upload")):
+        return "REPO_INTAKE"
+    if any(part in {"utils", "helpers", "lib", "common"} for part in parts):
+        return "REPO_INTAKE"
+    if any(part in {"services", "core"} for part in parts):
+        return "PARSING_INDEXING"
     return "OTHER"
 
 
-def _infer_edge_label(source_group: str, target_group: str) -> str:
-    if source_group == "EXTERNAL":
-        return "sends request"
-    if source_group == "ENTRYPOINTS" and target_group == "API_ROUTING":
-        return "mounts router"
-    if source_group == "ENTRYPOINTS" and target_group == "SERVICES_CORE":
-        return "configures"
-    if source_group == "API_ROUTING" and target_group == "SERVICES_CORE":
-        return "calls service"
-    if source_group == "API_ROUTING" and target_group == "MODELS_SCHEMAS":
-        return "validates schema"
-    if source_group == "SERVICES_CORE" and target_group == "SERVICES_CORE":
-        return "delegates to"
-    if source_group == "SERVICES_CORE" and target_group == "UTILS_PARSERS":
-        return "uses helper"
-    if source_group == "SERVICES_CORE" and target_group == "MODELS_SCHEMAS":
-        return "maps model"
-    if source_group == "UTILS_PARSERS" and target_group == "MODELS_SCHEMAS":
-        return "produces"
-    if source_group == "FRONTEND_UI" and target_group == "MODELS_SCHEMAS":
-        return "types with"
-    if source_group == "FRONTEND_UI" and target_group == "FRONTEND_UI":
+def _infer_edge_label(src: DiagramNode, dst: DiagramNode) -> str:
+    sf = src.file.lower()
+    df = dst.file.lower()
+    if src.group == "EXTERNAL":
+        return "uses API"
+    if dst.group == "RUNTIME":
+        if "llm" in sf:
+            return "configures model"
+        if "embed" in sf:
+            return "creates provider"
+        return "queries runtime"
+    if sf == "main.py" and dst.group == "API_SESSIONS":
+        return "mounts route"
+    if dst.file.lower() == "session_service.py":
+        if "status" in sf:
+            return "checks session"
+        if "history" in sf:
+            return "reads history"
+        if "files" in sf:
+            return "reads session"
+        if "query" in sf:
+            return "gets session"
+        return "manages session"
+    if "repository_indexing" in df:
+        return "builds index"
+    if "repository_service" in df:
+        return "extracts & discovers"
+    if "workspace" in df:
+        return "creates workspace"
+    if "parser" in df:
+        return "selects parser"
+    if "indexing_service" in df:
+        return "indexes files"
+    if "chunking_service" in df:
+        return "chunks content"
+    if "rag_service" in df:
+        return "invokes query" if src.group == "API_SESSIONS" else "builds service"
+    if "llm_service" in df:
+        return "generates answer"
+    if "prompt_service" in df:
+        return "builds prompt"
+    if "vector_store" in df:
+        return "stores chunks" if "indexing" in sf else "retrieves docs"
+    if "embedding_service" in df:
+        return "creates vectors"
+    if "config" in df:
+        return "loads settings"
+    if "parsed_file" in df:
+        return "creates model" if src.group == "PARSING_INDEXING" else "reads structure"
+    if "api_models" in df:
+        return "returns schema" if "repository" in sf else "validates schema"
+    if src.group == "FRONTEND_UI" and dst.group == "FRONTEND_UI":
         return "renders"
-    if source_group == "TESTS":
+    if src.group == "TESTS":
         return "tests"
-    return "imports"
+    return "uses"
 
 
 def _extract_python_info(
     source_code: str,
     rel_path: str,
 ) -> tuple[str, list[str], list[str], list[str]]:
-    """Return (summary, functions, classes, raw_import_modules)."""
     try:
         tree = ast.parse(source_code)
     except SyntaxError:
@@ -163,10 +235,7 @@ def _extract_python_info(
             classes.append(node.name)
 
     pkg_parts = list(Path(rel_path).with_suffix("").parts)
-    if pkg_parts and pkg_parts[-1] == "__init__":
-        pkg_parts = pkg_parts[:-1]
-    else:
-        pkg_parts = pkg_parts[:-1]
+    pkg_parts = pkg_parts[:-1]
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -198,7 +267,6 @@ def _extract_python_info(
 
 
 def _extract_js_ts_info(source_code: str) -> tuple[str, list[str], list[str], list[str]]:
-    """Return (summary, functions, classes, raw_relative_specifiers)."""
     imports = [m.group(1) for m in _JS_IMPORT_RE.finditer(source_code)]
     functions = re.findall(r"(?:export\s+)?(?:default\s+)?function\s+([A-Za-z0-9_]+)", source_code)
     classes = re.findall(r"(?:export\s+)?class\s+([A-Za-z0-9_]+)", source_code)
@@ -232,7 +300,6 @@ def _resolve_js_import(source_rel: str, specifier: str, known_set: set[str]) -> 
         return None
     base_dir = Path(source_rel).parent
     raw_target = (base_dir / specifier).as_posix()
-    # Normalize ../ and ./
     parts: list[str] = []
     for part in raw_target.split("/"):
         if part in {"", "."}:
@@ -255,7 +322,7 @@ def _resolve_js_import(source_rel: str, specifier: str, known_set: set[str]) -> 
 
 
 class ArchitectureService:
-    """Build static architecture flow diagrams for indexed repositories."""
+    """Build static semantic architecture flow diagrams for repositories."""
 
     def build_diagram(
         self,
@@ -274,7 +341,7 @@ class ArchitectureService:
             rel = _normalize_rel(file_path, repo_root)
             if not include_tests and _is_test_path(rel):
                 continue
-            # Skip package marker __init__.py files to keep the diagram clean
+            # Skip tiny package markers and base abstract stubs to keep diagram clean
             if file_path.name == "__init__.py" and file_path.stat().st_size < 500:
                 continue
             code_files.append((file_path, rel))
@@ -286,23 +353,27 @@ class ArchitectureService:
         nodes_by_id: dict[str, DiagramNode] = {}
         raw_edges: list[tuple[str, str]] = []
         uses_fastapi = False
-        uses_gemini_or_faiss = False
+        uses_gemini = False
+        uses_st = False
         entry_ids: list[str] = []
 
         for file_path, rel in code_files:
             content = read_file_content(file_path)
+            lower_content = content.lower()
             line_count = content.count("\n") + (1 if content else 0)
             ext = file_path.suffix.lower()
             group = _classify_group(rel)
-            if group == "ENTRYPOINTS":
+            if file_path.name.lower() in {"main.py", "app.py", "server.py"} and group == "API_SESSIONS":
                 entry_ids.append(rel)
 
             if ext == ".py":
                 summary, functions, classes, raw_imports = _extract_python_info(content, rel)
-                if "fastapi" in content.lower():
+                if "fastapi" in lower_content:
                     uses_fastapi = True
-                if any(tok in content.lower() for tok in ("google_genai", "faiss", "sentence_transformers")):
-                    uses_gemini_or_faiss = True
+                if "google_genai" in lower_content or "chatgooglegenerativeai" in lower_content:
+                    uses_gemini = True
+                if "sentence_transformers" in lower_content or "sentencetransformer" in lower_content:
+                    uses_st = True
                 resolved_targets: set[str] = set()
                 for mod in raw_imports:
                     target = py_index.get(mod)
@@ -340,10 +411,9 @@ class ArchitectureService:
             for target in resolved_targets:
                 raw_edges.append((rel, target))
 
-        # Deduplicate edges
         unique_edges = list(dict.fromkeys(raw_edges))
 
-        # Keep most important nodes across ALL layers when repo exceeds max_nodes
+        # Layer-balanced truncation when repo exceeds max_nodes
         truncated = False
         if len(nodes_by_id) > max_nodes:
             truncated = True
@@ -361,7 +431,6 @@ class ArchitectureService:
                     reverse=True,
                 )
 
-            # Round-robin pick highest-connectivity nodes per group so every layer stays visible
             kept_list: list[str] = []
             ordered_groups = [g for g in GROUP_ORDER if g in by_group]
             round_idx = 0
@@ -383,57 +452,76 @@ class ArchitectureService:
             unique_edges = [(s, d) for s, d in unique_edges if s in kept and d in kept]
             entry_ids = [eid for eid in entry_ids if eid in kept]
 
-        # Synthesize helpful external actor nodes when detected
+        # Synthesize clear top actor & bottom external runtime nodes
         synthetic_nodes: list[DiagramNode] = []
         synthetic_edges: list[tuple[str, str, str, str]] = []
 
         primary_entry = entry_ids[0] if entry_ids else None
         if uses_fastapi and primary_entry:
-            client_id = "__ext_http_client__"
+            actor_id = "__ext_http_client__"
             synthetic_nodes.append(
                 DiagramNode(
-                    id=client_id,
-                    label="HTTP Client",
-                    file="Browser / CLI",
-                    path="external/http-client",
+                    id=actor_id,
+                    label="Developer",
+                    file="Client / Browser",
+                    path="external/developer",
                     group="EXTERNAL",
                     kind="actor",
                     language="external",
-                    summary="Sends REST requests to repository API routes",
+                    summary="Interacts with repository APIs and UI",
                     line_count=0,
                     functions=[],
                     classes=[],
                 )
             )
-            synthetic_edges.append((client_id, primary_entry, "sends request", "dashed"))
+            synthetic_edges.append((actor_id, primary_entry, "uses API", "solid"))
 
-        if uses_gemini_or_faiss:
-            ai_candidates = [
-                nid
-                for nid, node in nodes_by_id.items()
-                if any(k in node.file.lower() for k in ("llm", "embedding", "vector_store"))
-            ]
-            if ai_candidates:
-                ai_id = "__ext_ai_runtime__"
-                synthetic_nodes.append(
-                    DiagramNode(
-                        id=ai_id,
-                        label="LLM & Vector Runtime",
-                        file="Gemini / FAISS",
-                        path="external/ai-runtime",
-                        group="RUNTIME",
-                        kind="actor",
-                        language="external",
-                        summary="External embedding, similarity search, and chat model services",
-                        line_count=0,
-                        functions=[],
-                        classes=[],
-                    )
+        if uses_gemini:
+            gemini_id = "__ext_gemini__"
+            synthetic_nodes.append(
+                DiagramNode(
+                    id=gemini_id,
+                    label="Google Gemini",
+                    file="LLM & Embeddings",
+                    path="external/gemini",
+                    group="RUNTIME",
+                    kind="actor",
+                    language="external",
+                    summary="External Gemini chat & embedding API",
+                    line_count=0,
+                    functions=[],
+                    classes=[],
                 )
-                for target in ai_candidates[:2]:
-                    synthetic_edges.append((target, ai_id, "queries runtime", "dashed"))
+            )
+            for nid, node in nodes_by_id.items():
+                if node.file.lower() in {"llm_service.py", "embedding_service.py"}:
+                    synthetic_edges.append(
+                        (nid, gemini_id, "configures model" if "llm" in node.file.lower() else "creates provider", "solid")
+                    )
+
+        if uses_st:
+            st_id = "__ext_sentence_transformers__"
+            synthetic_nodes.append(
+                DiagramNode(
+                    id=st_id,
+                    label="Sentence Transformers",
+                    file="Local Embeddings",
+                    path="external/sentence-transformers",
+                    group="RUNTIME",
+                    kind="actor",
+                    language="external",
+                    summary="Local HuggingFace embedding fallback provider",
+                    line_count=0,
+                    functions=[],
+                    classes=[],
+                )
+            )
+            for nid, node in nodes_by_id.items():
+                if node.file.lower() == "embedding_service.py":
+                    synthetic_edges.append((nid, st_id, "creates provider", "solid"))
 
         all_nodes = [*synthetic_nodes, *nodes_by_id.values()]
+        node_lookup = {n.id: n for n in all_nodes}
 
         edges: list[DiagramEdge] = []
         for idx, (src, dst, label, style) in enumerate(synthetic_edges):
@@ -448,14 +536,12 @@ class ArchitectureService:
             )
 
         for idx, (src, dst) in enumerate(unique_edges):
-            s_group = nodes_by_id[src].group
-            t_group = nodes_by_id[dst].group
             edges.append(
                 DiagramEdge(
                     id=f"edge-{idx}",
                     source=src,
                     target=dst,
-                    label=_infer_edge_label(s_group, t_group),
+                    label=_infer_edge_label(node_lookup[src], node_lookup[dst]),
                     style="solid",
                 )
             )
