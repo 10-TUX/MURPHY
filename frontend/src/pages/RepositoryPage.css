@@ -136,6 +136,42 @@
   cursor: not-allowed;
 }
 
+.repo-view-tabs {
+  display: inline-flex;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(176, 184, 151, 0.55);
+}
+
+.repo-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.repo-view-tab + .repo-view-tab {
+  border-left: 1.25px solid var(--ink);
+}
+
+.repo-view-tab:hover {
+  background: rgba(166, 214, 42, 0.3);
+}
+
+.repo-view-tab.is-active {
+  background: var(--lime-bright);
+}
+
 /* Main two-column workspace */
 .repo-workspace {
   position: relative;

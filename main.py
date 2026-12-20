@@ -16,6 +16,7 @@ from app.api.status import router as status_router
 from app.api.files import router as files_router
 from app.api.history import router as history_router
 from app.api.session import router as session_router
+from app.api.architecture import router as architecture_router
 from app import __version__, __app_name__
 from app.core.config import get_settings
 
@@ -54,6 +55,7 @@ app.include_router(status_router)
 app.include_router(files_router)
 app.include_router(history_router)
 app.include_router(session_router)
+app.include_router(architecture_router)
 
 # ── CORS Middleware ─────────────────────────────────────
 # Allow React + Vite frontend (and dev tools) to communicate with the API.

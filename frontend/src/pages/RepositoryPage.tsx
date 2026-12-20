@@ -21,7 +21,9 @@ import {
   Check,
   Copy,
   FileCode2,
+  GitBranch,
   Loader2,
+  MessageSquare,
   Search,
   Send,
   Sparkles,
@@ -36,6 +38,7 @@ import {
   queryRepository,
 } from "../services/api";
 import MurphyWordmark from "../components/common/MurphyWordmark";
+import ArchitectureDiagram from "../components/repository/ArchitectureDiagram";
 import type {
   FileMetadata,
   HistoryMessage,
@@ -117,6 +120,7 @@ function RepositoryPage() {
   const [question, setQuestion] = useState<string>("");
   const [isQuerying, setIsQuerying] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [activeView, setActiveView] = useState<"chat" | "flow">("chat");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -237,8 +241,17 @@ function RepositoryPage() {
   };
 
   const handleFileShortcut = (relativePath: string) => {
+    setActiveView("chat");
     setQuestion(`Explain ${relativePath} and its main responsibilities.`);
-    inputRef.current?.focus();
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const handleAskAboutModule = (modulePath: string) => {
+    setActiveView("chat");
+    setQuestion(
+      `Explain ${modulePath} and how it connects to the rest of the repository.`,
+    );
+    window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   const handleCitationClick = (source: string) => {
@@ -286,6 +299,28 @@ function RepositoryPage() {
         </div>
 
         <div className="repo-header-actions">
+          <div className="repo-view-tabs" role="tablist" aria-label="Workspace view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "chat"}
+              className={`repo-view-tab${activeView === "chat" ? " is-active" : ""}`}
+              onClick={() => setActiveView("chat")}
+            >
+              <MessageSquare size={12} aria-hidden="true" />
+              CHAT
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "flow"}
+              className={`repo-view-tab${activeView === "flow" ? " is-active" : ""}`}
+              onClick={() => setActiveView("flow")}
+            >
+              <GitBranch size={12} aria-hidden="true" />
+              FLOW DIAGRAM
+            </button>
+          </div>
           <Link to="/" className="repo-back-link">
             <ArrowLeft size={13} aria-hidden="true" />
             NEW REPOSITORY
@@ -392,7 +427,27 @@ function RepositoryPage() {
           </ul>
         </aside>
 
-        <section className="repo-chat-panel" aria-label="Repository chat">
+        <section className="repo-chat-panel" aria-label="Repository workspace">
+          {activeView === "flow" ? (
+            <>
+              <div className="repo-panel-header">
+                <span>&gt; ARCHITECTURE_FLOW_DIAGRAM</span>
+                <span>STATIC DEPENDENCY &amp; LAYER MAP</span>
+              </div>
+              {sessionId ? (
+                <ArchitectureDiagram
+                  sessionId={sessionId}
+                  onAskAboutModule={handleAskAboutModule}
+                />
+              ) : (
+                <div className="repo-error-banner" role="alert">
+                  <AlertCircle size={15} aria-hidden="true" />
+                  <span>{displayedError}</span>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
           <div className="repo-panel-header">
             <span>&gt; RAG_QUERY_TERMINAL</span>
             <span>ENTER TO SEND · SHIFT+ENTER FOR NEWLINE</span>
@@ -555,6 +610,8 @@ function RepositoryPage() {
               SEND
             </button>
           </form>
+            </>
+          )}
         </section>
       </div>
     </main>

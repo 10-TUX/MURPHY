@@ -119,3 +119,55 @@ class DeleteSessionResponse(BaseModel):
     status: str
     session_id: str
     message: str
+
+
+# ─────────────────────────────────────────────
+# Architecture flow diagram
+# ─────────────────────────────────────────────
+
+
+class DiagramGroup(BaseModel):
+    """Logical layer/cluster grouping related repository modules."""
+
+    id: str
+    label: str
+    description: str
+
+
+class DiagramNode(BaseModel):
+    """Single module or external actor node in the architecture diagram."""
+
+    id: str
+    label: str
+    file: str
+    path: str
+    group: str
+    kind: str = "module"
+    language: str
+    summary: str
+    line_count: int = 0
+    functions: list[str] = Field(default_factory=list)
+    classes: list[str] = Field(default_factory=list)
+
+
+class DiagramEdge(BaseModel):
+    """Directed relationship between two diagram nodes."""
+
+    id: str
+    source: str
+    target: str
+    label: str
+    style: str = "solid"
+
+
+class ArchitectureDiagramResponse(BaseModel):
+    """Static architecture flow graph for a repository session."""
+
+    session_id: str
+    repository_name: str
+    total_files: int
+    included_nodes: int
+    truncated: bool = False
+    groups: list[DiagramGroup] = Field(default_factory=list)
+    nodes: list[DiagramNode] = Field(default_factory=list)
+    edges: list[DiagramEdge] = Field(default_factory=list)

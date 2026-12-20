@@ -80,3 +80,46 @@ export interface DeleteSessionResponse {
   session_id: string;
   message: string;
 }
+
+/** Mirrors app/models/api_models.py:DiagramGroup */
+export interface DiagramGroup {
+  id: string;
+  label: string;
+  description: string;
+}
+
+/** Mirrors app/models/api_models.py:DiagramNode */
+export interface DiagramNode {
+  id: string;
+  label: string;
+  file: string;
+  path: string;
+  group: string;
+  kind: string;
+  language: string;
+  summary: string;
+  line_count: number;
+  functions: string[];
+  classes: string[];
+}
+
+/** Mirrors app/models/api_models.py:DiagramEdge */
+export interface DiagramEdge {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  style: string;
+}
+
+/** Mirrors app/models/api_models.py:ArchitectureDiagramResponse */
+export interface ArchitectureDiagramResponse {
+  session_id: string;
+  repository_name: string;
+  total_files: number;
+  included_nodes: number;
+  truncated: boolean;
+  groups: DiagramGroup[];
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+}

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from zipfile import ZipFile, BadZipFile
 from datetime import datetime
@@ -92,23 +93,30 @@ def discover_files(repository_path: str | Path) -> list[Path]:
         ".git",
         "node_modules",
         ".venv",
+        "venv",
+        "env",
         "dist",
         "build",
+        ".next",
+        "coverage",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
         ".vscode",
         ".idea",
         ".env",
     }
     discovered_files = []
 
-    # List all files in the repository
-    for path in repository_path.rglob("*"):
-        if not path.is_file():
-            continue
-        if any(part in ignored_directories for part in path.parts):
-            continue
-        if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
-            continue
-        discovered_files.append(path)
+    # Prune ignored directories during traversal so large venv/node_modules trees are skipped immediately.
+    for root, dirnames, filenames in os.walk(repository_path):
+        dirnames[:] = [d for d in dirnames if d not in ignored_directories]
+        root_path = Path(root)
+        for filename in filenames:
+            path = root_path / filename
+            if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                continue
+            discovered_files.append(path)
     return discovered_files
 
 

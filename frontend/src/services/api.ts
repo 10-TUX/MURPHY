@@ -1,4 +1,5 @@
 import type {
+  ArchitectureDiagramResponse,
   DeleteSessionResponse,
   FilesResponse,
   HistoryResponse,
@@ -158,4 +159,26 @@ export async function deleteSession(
   }
 
   return response.json() as Promise<DeleteSessionResponse>;
+}
+
+export async function getArchitecture(
+  sessionId: string,
+  includeTests = false,
+): Promise<ArchitectureDiagramResponse> {
+  const params = new URLSearchParams({
+    session_id: sessionId,
+    include_tests: String(includeTests),
+  });
+  const response = await fetch(`${API_BASE_URL}/api/architecture?${params}`);
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        response,
+        `Failed to load architecture diagram (${response.status}).`,
+      ),
+    );
+  }
+
+  return response.json() as Promise<ArchitectureDiagramResponse>;
 }
