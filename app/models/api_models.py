@@ -74,6 +74,16 @@ class FilesResponse(BaseModel):
     files: list[FileMetadata] = Field(default_factory=list)
 
 
+class FileContentResponse(BaseModel):
+    """Source content of a single file in a repository session."""
+
+    path: str
+    filename: str
+    language: str
+    line_count: int
+    content: str
+
+
 # ─────────────────────────────────────────────
 # Conversation history
 # ─────────────────────────────────────────────

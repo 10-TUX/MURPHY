@@ -328,6 +328,28 @@
   color: var(--ink-muted);
 }
 
+/* Chat split with optional source preview drawer */
+.repo-chat-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.repo-chat-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .repo-chat-split {
+    flex-direction: column;
+  }
+}
+
 /* Chat messages */
 .repo-messages {
   flex: 1;

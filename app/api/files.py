@@ -1,10 +1,13 @@
 """MURPHY - Files API."""
 
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException
 
-from app.models.api_models import FilesResponse
-from app.services.repository_service import collect_file_metadata
+from app.models.api_models import FileContentResponse, FilesResponse
+from app.services.repository_service import collect_file_metadata, read_file_content
 from app.services.session_service import session_service
+from app.utils.language_detector import detect_language
 
 
 router = APIRouter(
@@ -29,4 +32,42 @@ async def get_files(session_id: str) -> FilesResponse:
 
     return FilesResponse(
         files=files,
+    )
+
+
+@router.get("/file", response_model=FileContentResponse)
+async def get_file_content(session_id: str, path: str) -> FileContentResponse:
+    """Return the source content of a single file inside a session repository."""
+    session = session_service.get_session(session_id)
+    if session is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Session not found.",
+        )
+
+    repo_root = session.repository_path.resolve()
+    target = (repo_root / path).resolve()
+
+    if not target.is_relative_to(repo_root):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid file path.",
+        )
+
+    if not target.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="File not found in repository.",
+        )
+
+    content = read_file_content(target)
+    relative = target.relative_to(repo_root).as_posix()
+    line_count = content.count("\n") + (1 if content else 0)
+
+    return FileContentResponse(
+        path=relative,
+        filename=target.name,
+        language=detect_language(relative),
+        line_count=line_count,
+        content=content,
     )

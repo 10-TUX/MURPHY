@@ -5,6 +5,9 @@ declare module "react-syntax-highlighter/dist/esm/prism" {
     language?: string;
     style?: Record<string, CSSProperties>;
     PreTag?: "div" | "pre";
+    showLineNumbers?: boolean;
+    wrapLines?: boolean;
+    lineProps?: (lineNumber: number) => Record<string, unknown>;
     customStyle?: CSSProperties;
     codeTagProps?: Record<string, unknown>;
     children: string;

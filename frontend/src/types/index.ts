@@ -49,6 +49,15 @@ export interface FilesResponse {
   files: FileMetadata[];
 }
 
+/** Mirrors app/models/api_models.py:FileContentResponse */
+export interface FileContentResponse {
+  path: string;
+  filename: string;
+  language: string;
+  line_count: number;
+  content: string;
+}
+
 /** Mirrors app/models/api_models.py:HistoryMessage */
 export interface HistoryMessage {
   role: string;

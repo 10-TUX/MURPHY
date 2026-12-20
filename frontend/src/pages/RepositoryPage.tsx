@@ -39,6 +39,7 @@ import {
 } from "../services/api";
 import MurphyWordmark from "../components/common/MurphyWordmark";
 import ArchitectureDiagram from "../components/repository/ArchitectureDiagram";
+import FilePreviewDrawer from "../components/repository/FilePreviewDrawer";
 import type {
   FileMetadata,
   HistoryMessage,
@@ -123,6 +124,11 @@ function RepositoryPage() {
   const [activeView, setActiveView] = useState<"chat" | "flow">(
     searchParams.get("view") === "flow" ? "flow" : "chat",
   );
+  const [previewTarget, setPreviewTarget] = useState<{
+    path: string;
+    startLine?: number | null;
+    endLine?: number | null;
+  } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -244,22 +250,27 @@ function RepositoryPage() {
 
   const handleFileShortcut = (relativePath: string) => {
     setActiveView("chat");
-    setQuestion(`Explain ${relativePath} and its main responsibilities.`);
-    window.setTimeout(() => inputRef.current?.focus(), 0);
+    setPreviewTarget({ path: relativePath });
   };
 
   const handleAskAboutModule = (modulePath: string) => {
     setActiveView("chat");
+    setPreviewTarget(null);
     setQuestion(
       `Explain ${modulePath} and how it connects to the rest of the repository.`,
     );
     window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
-  const handleCitationClick = (source: string) => {
-    setHighlightedSource(source);
+  const handleCitationClick = (ref: SourceReference) => {
+    setHighlightedSource(ref.source);
     setActiveExt("all");
     setFileQuery("");
+    setPreviewTarget({
+      path: ref.source,
+      startLine: ref.start_line,
+      endLine: ref.end_line,
+    });
     window.setTimeout(() => setHighlightedSource(null), 2200);
   };
 
@@ -455,6 +466,8 @@ function RepositoryPage() {
             <span>ENTER TO SEND · SHIFT+ENTER FOR NEWLINE</span>
           </div>
 
+          <div className="repo-chat-split">
+          <div className="repo-chat-main">
           <div className="repo-messages">
             {messages.length === 0 ? (
               <div className="repo-empty-state">
@@ -540,8 +553,8 @@ function RepositoryPage() {
                             type="button"
                             className="repo-source-chip"
                             key={`${ref.source}-${ref.start_line ?? "na"}-${refIndex}`}
-                            onClick={() => handleCitationClick(ref.source)}
-                            title="Highlight source file in sidebar"
+                            onClick={() => handleCitationClick(ref)}
+                            title="Open source file and highlight cited lines"
                           >
                             {formatSource(ref)}
                           </button>
@@ -612,6 +625,19 @@ function RepositoryPage() {
               SEND
             </button>
           </form>
+          </div>
+          {previewTarget && sessionId && (
+            <FilePreviewDrawer
+              key={`${previewTarget.path}-${previewTarget.startLine ?? "all"}`}
+              sessionId={sessionId}
+              filePath={previewTarget.path}
+              highlightStart={previewTarget.startLine}
+              highlightEnd={previewTarget.endLine}
+              onClose={() => setPreviewTarget(null)}
+              onAskAboutFile={handleAskAboutModule}
+            />
+          )}
+          </div>
             </>
           )}
         </section>

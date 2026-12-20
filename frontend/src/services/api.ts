@@ -1,6 +1,7 @@
 import type {
   ArchitectureDiagramResponse,
   DeleteSessionResponse,
+  FileContentResponse,
   FilesResponse,
   HistoryResponse,
   QueryResponse,
@@ -92,6 +93,28 @@ export async function getFiles(sessionId: string): Promise<FilesResponse> {
   }
 
   return response.json() as Promise<FilesResponse>;
+}
+
+export async function getFileContent(
+  sessionId: string,
+  path: string,
+): Promise<FileContentResponse> {
+  const params = new URLSearchParams({
+    session_id: sessionId,
+    path,
+  });
+  const response = await fetch(`${API_BASE_URL}/api/file?${params}`);
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        response,
+        `Failed to load file (${response.status}).`,
+      ),
+    );
+  }
+
+  return response.json() as Promise<FileContentResponse>;
 }
 
 export async function getHistory(sessionId: string): Promise<HistoryResponse> {

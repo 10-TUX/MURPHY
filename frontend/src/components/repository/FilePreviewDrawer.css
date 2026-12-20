@@ -1,0 +1,128 @@
+.fp-drawer {
+  width: min(46%, 540px);
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  background: #161915;
+  border-left: 1.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.fp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--ink);
+  border-bottom: 1px solid rgba(166, 214, 42, 0.28);
+}
+
+.fp-head-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fp-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--lime-bright);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-meta {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: #a9bf95;
+}
+
+.fp-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fp-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #e6eed0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(230, 238, 208, 0.3);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.fp-action-btn:hover:not(:disabled) {
+  background: var(--lime-bright);
+  color: var(--ink);
+  border-color: var(--lime-bright);
+}
+
+.fp-action-btn.is-accent {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #fff6f1;
+}
+
+.fp-action-btn.is-accent:hover {
+  background: var(--orange-hover);
+}
+
+.fp-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  color: #e6eed0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.fp-close-btn:hover {
+  color: var(--orange);
+}
+
+.fp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.fp-state {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #b4d862;
+}
+
+.fp-state.is-error {
+  color: #ffb2a5;
+}
+
+@media (max-width: 960px) {
+  .fp-drawer {
+    width: 100%;
+    min-width: 0;
+    height: 280px;
+    border-left: none;
+    border-top: 1.5px solid var(--ink);
+  }
+}

@@ -67,3 +67,60 @@ def test_files_returns_repository_files(tmp_path):
     }
 
     teardown_sessions()
+
+
+def test_file_content_returns_source_and_metadata(tmp_path):
+    repository = create_test_repository(tmp_path)
+    session_service.create_session(
+        session_id="file-session",
+        repository_path=repository,
+        source="local_path",
+    )
+    try:
+        response = client.get("/api/file?session_id=file-session&path=main.py")
+    finally:
+        teardown_sessions()
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["path"] == "main.py"
+    assert data["filename"] == "main.py"
+    assert data["language"] == "python"
+    assert data["line_count"] == 2
+    assert "print('hello')" in data["content"]
+
+
+def test_file_content_blocks_path_traversal(tmp_path):
+    repository = create_test_repository(tmp_path)
+    session_service.create_session(
+        session_id="safe-session",
+        repository_path=repository,
+        source="local_path",
+    )
+    try:
+        response = client.get(
+            "/api/file?session_id=safe-session&path=../../secret.txt"
+        )
+    finally:
+        teardown_sessions()
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid file path."
+
+
+def test_file_content_missing_file_returns_404(tmp_path):
+    repository = create_test_repository(tmp_path)
+    session_service.create_session(
+        session_id="missing-file-session",
+        repository_path=repository,
+        source="local_path",
+    )
+    try:
+        response = client.get(
+            "/api/file?session_id=missing-file-session&path=nope.py"
+        )
+    finally:
+        teardown_sessions()
+
+    assert response.status_code == 404
+
