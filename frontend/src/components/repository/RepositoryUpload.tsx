@@ -15,6 +15,8 @@ type UploadMode = "zip" | "local";
 
 interface RepositoryUploadProps {
   onBusyChange?: (busy: boolean) => void;
+  mode?: UploadMode;
+  onModeChange?: (mode: UploadMode) => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -23,11 +25,20 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function RepositoryUpload({ onBusyChange }: RepositoryUploadProps) {
+function RepositoryUpload({
+  onBusyChange,
+  mode: controlledMode,
+  onModeChange,
+}: RepositoryUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState<UploadMode>("zip");
+  const [internalMode, setInternalMode] = useState<UploadMode>("zip");
+  const mode = controlledMode ?? internalMode;
+  const setMode = (nextMode: UploadMode) => {
+    setInternalMode(nextMode);
+    onModeChange?.(nextMode);
+  };
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [localPath, setLocalPath] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);

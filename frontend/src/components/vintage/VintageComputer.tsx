@@ -91,6 +91,8 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
   const navigate = useNavigate();
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [isBusy, setIsBusy] = useState(false);
+  const [screenOn, setScreenOn] = useState(true);
+  const [uploadMode, setUploadMode] = useState<"zip" | "local">("zip");
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">(
     "checking",
   );
@@ -288,10 +290,128 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
               />
 
               {/* Edge-to-edge interactive CRT screen UI aligned to measured bezel */}
-              <div className="hw-screen-overlay">
+              <div
+                className={`hw-screen-overlay${screenOn ? "" : " is-off"}`}
+              >
+                <div className="hw-screen-scan" aria-hidden="true" />
                 <div className="hw-screen-sheen" aria-hidden="true" />
-                <RepositoryUpload onBusyChange={setIsBusy} />
+                <div className="hw-screen-inner">
+                  <RepositoryUpload
+                    onBusyChange={setIsBusy}
+                    mode={uploadMode}
+                    onModeChange={setUploadMode}
+                  />
+                </div>
+                {!screenOn && (
+                  <button
+                    type="button"
+                    className="hw-screen-standby"
+                    onClick={() => setScreenOn(true)}
+                  >
+                    STANDBY · PRESS ORANGE POWER TO BOOT
+                  </button>
+                )}
               </div>
+
+              {/* Rotating cassette reel rings (exact measured hub coords) */}
+              <svg
+                viewBox="0 0 100 100"
+                className={`hw-reel hw-reel-left${isBusy ? " is-fast" : screenOn ? " is-idle" : ""}`}
+                aria-hidden="true"
+              >
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="38"
+                  fill="none"
+                  stroke="rgba(220,242,175,0.45)"
+                  strokeWidth="3.2"
+                  strokeDasharray="10 10"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="22"
+                  fill="none"
+                  stroke="rgba(166,214,42,0.55)"
+                  strokeWidth="2.4"
+                  strokeDasharray="6 6"
+                />
+              </svg>
+              <svg
+                viewBox="0 0 100 100"
+                className={`hw-reel hw-reel-right${isBusy ? " is-fast" : screenOn ? " is-idle" : ""}`}
+                aria-hidden="true"
+              >
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="38"
+                  fill="none"
+                  stroke="rgba(220,242,175,0.45)"
+                  strokeWidth="3.2"
+                  strokeDasharray="10 10"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="22"
+                  fill="none"
+                  stroke="rgba(166,214,42,0.55)"
+                  strokeWidth="2.4"
+                  strokeDasharray="6 6"
+                />
+              </svg>
+
+              {/* Pulsing hardware LED halo synced to API & indexing state */}
+              <span
+                className={`hw-led-glow${!screenOn ? " is-off" : isBusy ? " is-busy" : apiState === "offline" ? " is-error" : ""}`}
+                aria-hidden="true"
+              />
+
+              {/* Real clickable hotspots mapped onto the rendered deck buttons */}
+              <button
+                type="button"
+                className={`hw-deck-btn hw-deck-btn-1${uploadMode === "zip" && screenOn ? " is-active" : ""}`}
+                onClick={() => {
+                  setScreenOn(true);
+                  setUploadMode("zip");
+                }}
+                title="Switch CRT to .ZIP upload"
+                aria-label="Switch CRT to ZIP upload"
+              >
+                <span className="hw-btn-tip">ZIP</span>
+              </button>
+              <button
+                type="button"
+                className={`hw-deck-btn hw-deck-btn-2${uploadMode === "local" && screenOn ? " is-active" : ""}`}
+                onClick={() => {
+                  setScreenOn(true);
+                  setUploadMode("local");
+                }}
+                title="Switch CRT to Local Path input"
+                aria-label="Switch CRT to Local Path input"
+              >
+                <span className="hw-btn-tip">PATH</span>
+              </button>
+              <button
+                type="button"
+                className="hw-deck-btn hw-deck-btn-3"
+                onClick={() => onReplayIntro?.()}
+                title="Replay MURPHY static-TV intro"
+                aria-label="Replay intro animation"
+              >
+                <span className="hw-btn-tip">INTRO</span>
+              </button>
+              <button
+                type="button"
+                className="hw-deck-btn hw-deck-power"
+                onClick={() => setScreenOn((prev) => !prev)}
+                title={screenOn ? "Power off CRT screen" : "Power on CRT screen"}
+                aria-label={screenOn ? "Power off screen" : "Power on screen"}
+              >
+                <span className="hw-btn-tip">PWR</span>
+              </button>
             </div>
           </div>
 
