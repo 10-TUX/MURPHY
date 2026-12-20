@@ -35,7 +35,7 @@ import {
   getFiles,
   getHistory,
   getStatus,
-  queryRepository,
+  streamQueryRepository,
 } from "../services/api";
 import MurphyWordmark from "../components/common/MurphyWordmark";
 import ArchitectureDiagram from "../components/repository/ArchitectureDiagram";
@@ -210,21 +210,41 @@ function RepositoryPage() {
     setError(null);
     setIsQuerying(true);
     setQuestion("");
-    setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", content: trimmed },
+      { role: "assistant", content: "", sources: [] },
+    ]);
 
     try {
-      const response = await queryRepository(sessionId, trimmed);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: response.answer,
-          sources: response.sources,
+      await streamQueryRepository(sessionId, trimmed, {
+        onSources(sources) {
+          setMessages((prev) => {
+            const copy = [...prev];
+            const last = copy[copy.length - 1];
+            if (last && last.role === "assistant") {
+              copy[copy.length - 1] = { ...last, sources };
+            }
+            return copy;
+          });
         },
-      ]);
+        onToken(text) {
+          setMessages((prev) => {
+            const copy = [...prev];
+            const last = copy[copy.length - 1];
+            if (last && last.role === "assistant") {
+              copy[copy.length - 1] = {
+                ...last,
+                content: last.content + text,
+              };
+            }
+            return copy;
+          });
+        },
+      });
     } catch (queryError) {
-      // Remove optimistic user message and restore question so user can retry.
-      setMessages((prev) => prev.slice(0, -1));
+      // Drop optimistic user + assistant bubbles and restore question for easy retry.
+      setMessages((prev) => prev.slice(0, -2));
       setQuestion(trimmed);
       setError(
         queryError instanceof Error

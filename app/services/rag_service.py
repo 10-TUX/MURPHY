@@ -107,3 +107,29 @@ class RAGService:
         self.chat_history.append(AIMessage(content=response))
 
         return RAGResult(answer=response, documents=documents)
+
+    def stream_invoke(self, question: str):
+        """Stream retrieved documents and answer tokens while updating history."""
+        if not question.strip():
+            raise ValueError("Question cannot be empty.")
+
+        documents = self.retrieve(question)
+        context = self._format_docs(documents)
+        yield ("sources", documents)
+
+        chunks: list[str] = []
+        for token in self.chain.stream(
+            {
+                "question": question,
+                "context": context,
+            }
+        ):
+            if token:
+                text = str(token)
+                chunks.append(text)
+                yield ("token", text)
+
+        full_answer = "".join(chunks)
+        self.chat_history.append(HumanMessage(content=question))
+        self.chat_history.append(AIMessage(content=full_answer))
+        yield ("done", full_answer)

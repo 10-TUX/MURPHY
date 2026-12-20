@@ -260,3 +260,50 @@ def test_query_maps_provider_error_to_502():
     assert response.status_code == 502
     assert "LLM provider error: quota exceeded" == response.json()["detail"]
 
+
+def test_query_stream_emits_sources_tokens_and_done():
+    """POST /api/query/stream should emit SSE sources, tokens, and done events."""
+    import json
+
+    create_session()
+    rag_service = MagicMock()
+    docs = [
+        Document(
+            page_content="print('hi')",
+            metadata={"source": "main.py", "start_line": 1, "end_line": 2},
+        )
+    ]
+    rag_service.stream_invoke.return_value = iter(
+        [
+            ("sources", docs),
+            ("token", "Hello "),
+            ("token", "MURPHY!"),
+            ("done", "Hello MURPHY!"),
+        ]
+    )
+    set_rag_service("test-session", rag_service)
+
+    try:
+        response = client.post(
+            "/api/query/stream?session_id=test-session",
+            json={"question": "Say hi"},
+        )
+    finally:
+        teardown_sessions()
+
+    assert response.status_code == 200
+    assert "text/event-stream" in response.headers["content-type"]
+    events = [
+        json.loads(line.removeprefix("data: "))
+        for line in response.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert events[0] == {
+        "type": "sources",
+        "sources": [{"source": "main.py", "start_line": 1, "end_line": 2}],
+    }
+    assert events[1] == {"type": "token", "text": "Hello "}
+    assert events[2] == {"type": "token", "text": "MURPHY!"}
+    assert events[3] == {"type": "done"}
+
+

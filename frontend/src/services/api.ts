@@ -7,6 +7,7 @@ import type {
   QueryResponse,
   RepositoryUploadResponse,
   SessionsResponse,
+  SourceReference,
   StatusResponse,
 } from "../types";
 
@@ -187,6 +188,71 @@ export async function queryRepository(
   }
 
   return response.json() as Promise<QueryResponse>;
+}
+
+export interface StreamQueryHandlers {
+  onSources?: (sources: SourceReference[]) => void;
+  onToken?: (text: string) => void;
+  onDone?: () => void;
+}
+
+export async function streamQueryRepository(
+  sessionId: string,
+  question: string,
+  handlers: StreamQueryHandlers,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/query/stream?session_id=${encodeURIComponent(sessionId)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ question }),
+    },
+  );
+
+  if (!response.ok || !response.body) {
+    throw new Error(
+      await parseErrorMessage(response, `Query failed (${response.status}).`),
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop() ?? "";
+
+    for (const part of parts) {
+      const line = part
+        .split("\n")
+        .find((entry) => entry.startsWith("data: "));
+      if (!line) continue;
+
+      const event = JSON.parse(line.slice(6)) as
+        | { type: "sources"; sources: SourceReference[] }
+        | { type: "token"; text: string }
+        | { type: "done" }
+        | { type: "error"; detail: string };
+
+      if (event.type === "sources") {
+        handlers.onSources?.(event.sources);
+      } else if (event.type === "token") {
+        handlers.onToken?.(event.text);
+      } else if (event.type === "error") {
+        throw new Error(event.detail);
+      } else if (event.type === "done") {
+        handlers.onDone?.();
+      }
+    }
+  }
 }
 
 export async function listSessions(): Promise<SessionsResponse> {
