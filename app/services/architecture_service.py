@@ -23,13 +23,14 @@ from app.utils.language_detector import detect_language
 
 
 GROUP_META: dict[str, tuple[str, str]] = {
-    "EXTERNAL": ("EXTERNAL & ACTORS", "Clients, servers, and external runtimes"),
+    "EXTERNAL": ("EXTERNAL ACTORS", "Clients and callers sending requests"),
     "ENTRYPOINTS": ("ENTRYPOINTS", "Application bootstrap and top-level runners"),
     "API_ROUTING": ("API & ROUTING", "HTTP endpoints, routers, and controllers"),
     "SERVICES_CORE": ("SERVICES & CORE", "Business logic, RAG pipeline, and orchestration"),
-    "MODELS_SCHEMAS": ("MODELS & SCHEMAS", "Data structures, Pydantic models, and types"),
+    "RUNTIME": ("EXTERNAL RUNTIMES", "LLM APIs, embedding models, and vector stores"),
+    "MODELS_SCHEMAS": ("MODELS & SCHEMAS", "Backend data structures and Pydantic schemas"),
     "UTILS_PARSERS": ("PARSERS & UTILS", "Language parsers, cleaners, and shared helpers"),
-    "FRONTEND_UI": ("FRONTEND & UI", "Pages, components, and browser API clients"),
+    "FRONTEND_UI": ("FRONTEND & UI", "Pages, components, types, and browser API client"),
     "TESTS": ("TESTS", "Automated unit and integration test suites"),
     "OTHER": ("OTHER MODULES", "Supporting repository modules"),
 }
@@ -39,6 +40,7 @@ GROUP_ORDER = [
     "ENTRYPOINTS",
     "API_ROUTING",
     "SERVICES_CORE",
+    "RUNTIME",
     "MODELS_SCHEMAS",
     "UTILS_PARSERS",
     "FRONTEND_UI",
@@ -95,10 +97,6 @@ def _classify_group(rel_path: str) -> str:
     if _is_test_path(rel_path):
         return "TESTS"
     if any(part in {"frontend", "components", "pages", "views", "ui"} for part in parts):
-        if name in {"api.ts", "api.js"}:
-            return "FRONTEND_UI"
-        if "types" in parts:
-            return "MODELS_SCHEMAS"
         return "FRONTEND_UI"
     if name in {"main.py", "app.py", "server.py", "index.ts", "index.tsx", "index.js", "main.tsx", "main.ts"}:
         return "ENTRYPOINTS"
@@ -276,8 +274,8 @@ class ArchitectureService:
             rel = _normalize_rel(file_path, repo_root)
             if not include_tests and _is_test_path(rel):
                 continue
-            # Skip empty package __init__.py markers to keep diagram clean
-            if file_path.name == "__init__.py" and file_path.stat().st_size < 120:
+            # Skip package marker __init__.py files to keep the diagram clean
+            if file_path.name == "__init__.py" and file_path.stat().st_size < 500:
                 continue
             code_files.append((file_path, rel))
 
@@ -423,7 +421,7 @@ class ArchitectureService:
                         label="LLM & Vector Runtime",
                         file="Gemini / FAISS",
                         path="external/ai-runtime",
-                        group="EXTERNAL",
+                        group="RUNTIME",
                         kind="actor",
                         language="external",
                         summary="External embedding, similarity search, and chat model services",

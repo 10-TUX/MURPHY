@@ -111,6 +111,11 @@
   background: var(--lime-bright);
 }
 
+.arch-ctrl-btn.is-active {
+  background: var(--lime-bright);
+  border-color: var(--ink);
+}
+
 .arch-export-btn {
   background: var(--ink);
   color: #e6eed0;
