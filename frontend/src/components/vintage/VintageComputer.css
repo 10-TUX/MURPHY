@@ -7,7 +7,7 @@
 .hw-page {
   position: relative;
   min-height: 100vh;
-  padding: 12px 20px 0;
+  padding: 10px 22px 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -21,6 +21,23 @@
   color: var(--ink);
   font-family: var(--font-ui);
 }
+
+/* Minimalist corner viewfinder ticks echoing MurphyIntro */
+.hw-corner-tick {
+  position: fixed;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 8;
+  border-color: rgba(23, 26, 22, 0.55);
+  border-style: solid;
+  border-width: 0;
+}
+
+.hw-corner-tl { top: 8px; left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 4px; }
+.hw-corner-tr { top: 8px; right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 4px; }
+.hw-corner-bl { bottom: 8px; left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 4px; }
+.hw-corner-br { bottom: 8px; right: 8px; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 4px; }
 
 /* =========================================
    TOP TECHNICAL BAR
@@ -421,25 +438,71 @@
   gap: 6px;
 }
 
-.hw-session-row {
-  width: 100%;
+.hw-session-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  background: rgba(214, 222, 192, 0.52);
+  border: 1.25px solid var(--ink);
+  border-radius: 3px;
+}
+
+.hw-session-info {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 9px;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
+}
+
+.hw-session-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.hw-session-action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   color: var(--ink);
-  background: rgba(166, 214, 42, 0.32);
-  border: 1.25px solid var(--ink);
-  border-radius: 3px;
+  background: rgba(166, 214, 42, 0.34);
+  border: 1px solid var(--ink);
+  border-radius: 2px;
   cursor: pointer;
 }
 
-.hw-session-row:hover {
+.hw-session-action:hover {
   background: var(--lime-bright);
+}
+
+.hw-session-action.is-flow {
+  background: rgba(23, 26, 22, 0.1);
+}
+
+.hw-session-action.is-flow:hover {
+  background: var(--ink);
+  color: #e6eed0;
+}
+
+.hw-session-action.is-del {
+  flex: 0 0 24px;
+  padding: 4px;
+  background: transparent;
+}
+
+.hw-session-action.is-del:hover {
+  background: var(--orange);
+  color: #fff6f1;
 }
 
 .hw-session-name {

@@ -120,7 +120,9 @@ function RepositoryPage() {
   const [question, setQuestion] = useState<string>("");
   const [isQuerying, setIsQuerying] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
-  const [activeView, setActiveView] = useState<"chat" | "flow">("chat");
+  const [activeView, setActiveView] = useState<"chat" | "flow">(
+    searchParams.get("view") === "flow" ? "flow" : "chat",
+  );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 

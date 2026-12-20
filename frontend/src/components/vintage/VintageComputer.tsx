@@ -1,10 +1,17 @@
 import { useEffect, useState, type PointerEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Cpu, History, RotateCcw } from "lucide-react";
+import {
+  Cpu,
+  GitBranch,
+  History,
+  MessageSquare,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import MurphyWordmark from "../common/MurphyWordmark";
 import RepositoryUpload from "../repository/RepositoryUpload";
 import computerFront from "../../assets/murphy-crt-front.webp";
-import { getStatus, listSessions } from "../../services/api";
+import { deleteSession, getStatus, listSessions } from "../../services/api";
 import type { SessionSummary } from "../../types";
 import "./VintageComputer.css";
 
@@ -97,18 +104,22 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
     "checking",
   );
   const [activeSessions, setActiveSessions] = useState<SessionSummary[]>([]);
+  const [apiLatencyMs, setApiLatencyMs] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const t0 = performance.now();
 
     Promise.all([getStatus(), listSessions()])
       .then(([, sessionsRes]) => {
         if (cancelled) return;
+        setApiLatencyMs(Math.max(1, Math.round(performance.now() - t0)));
         setApiState("online");
         setActiveSessions(sessionsRes.sessions.filter((s) => s.ready));
       })
       .catch(() => {
         if (cancelled) return;
+        setApiLatencyMs(null);
         setApiState("offline");
       });
 
@@ -116,6 +127,17 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
       cancelled = true;
     };
   }, []);
+
+  const handleDeleteSession = async (sessionId: string) => {
+    try {
+      await deleteSession(sessionId);
+      setActiveSessions((prev) =>
+        prev.filter((item) => item.session_id !== sessionId),
+      );
+    } catch {
+      // Keep row if delete request failed.
+    }
+  };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -141,6 +163,10 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
   return (
     <main className="hw-page">
       <div className="grain-layer" aria-hidden="true" />
+      <span className="hw-corner-tick hw-corner-tl" aria-hidden="true" />
+      <span className="hw-corner-tick hw-corner-tr" aria-hidden="true" />
+      <span className="hw-corner-tick hw-corner-bl" aria-hidden="true" />
+      <span className="hw-corner-tick hw-corner-br" aria-hidden="true" />
 
       {/* Top technical header bar */}
       <header className="hw-topbar">
@@ -447,23 +473,54 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
               ) : (
                 <div className="hw-sessions-list">
                   {activeSessions.map((session) => (
-                    <button
+                    <div
                       key={session.session_id}
-                      type="button"
-                      className="hw-session-row"
-                      onClick={() =>
-                        navigate(
-                          `/repository?session=${encodeURIComponent(session.session_id)}`,
-                        )
-                      }
+                      className="hw-session-card"
                     >
-                      <span className="hw-session-name">
-                        {session.repository_name}
-                      </span>
-                      <span className="hw-session-id">
-                        {session.session_id.slice(0, 6)}
-                      </span>
-                    </button>
+                      <div className="hw-session-info">
+                        <span className="hw-session-name">
+                          {session.repository_name}
+                        </span>
+                        <span className="hw-session-id">
+                          {session.session_id.slice(0, 8)}
+                        </span>
+                      </div>
+                      <div className="hw-session-actions">
+                        <button
+                          type="button"
+                          className="hw-session-action"
+                          onClick={() =>
+                            navigate(
+                              `/repository?session=${encodeURIComponent(session.session_id)}`,
+                            )
+                          }
+                        >
+                          <MessageSquare size={10} aria-hidden="true" />
+                          CHAT
+                        </button>
+                        <button
+                          type="button"
+                          className="hw-session-action is-flow"
+                          onClick={() =>
+                            navigate(
+                              `/repository?session=${encodeURIComponent(session.session_id)}&view=flow`,
+                            )
+                          }
+                        >
+                          <GitBranch size={10} aria-hidden="true" />
+                          FLOW
+                        </button>
+                        <button
+                          type="button"
+                          className="hw-session-action is-del"
+                          onClick={() => void handleDeleteSession(session.session_id)}
+                          aria-label={`Delete session ${session.repository_name}`}
+                          title="Delete session"
+                        >
+                          <X size={11} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
@@ -494,7 +551,8 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
 
         <div className="hw-footer-right">
           <span>
-            {String(activeSessions.length).padStart(4, "0")} / 000003214
+            {apiLatencyMs !== null ? `PING ${apiLatencyMs}MS · ` : ""}
+            {String(activeSessions.length).padStart(2, "0")} SESSIONS
           </span>
         </div>
       </footer>
