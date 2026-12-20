@@ -212,7 +212,6 @@ function ArchitectureDiagram({
     originX: number;
     originY: number;
   } | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -352,13 +351,75 @@ function ArchitectureDiagram({
   };
 
   const handleExportSvg = () => {
-    if (!svgRef.current) return;
-    const serialized = new XMLSerializer().serializeToString(svgRef.current);
-    const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    if (!data) return;
+    const esc = (s: string) =>
+      s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const groupSvg = layout.groupBoxes
+      .map((box) => {
+        const tagW = Math.max(120, box.group.label.length * 7.6 + 18);
+        const fill =
+          box.group.id === "EXTERNAL"
+            ? "rgba(23,26,22,0.06)"
+            : "rgba(186,194,162,0.72)";
+        const dash =
+          box.group.id === "EXTERNAL" ? ' stroke-dasharray="5 4"' : "";
+        return [
+          `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="8" fill="${fill}" stroke="#171a16" stroke-width="1.5"${dash}/>`,
+          `<rect x="${box.x + 12}" y="${box.y - 10}" width="${tagW}" height="20" rx="3" fill="#171a16"/>`,
+          `<text x="${box.x + 21}" y="${box.y + 3.5}" fill="#e6eed0" font-size="10" font-weight="700" font-family="Courier New, monospace" letter-spacing="0.09em">${esc(box.group.label)}</text>`,
+        ].join("");
+      })
+      .join("");
+
+    const edgesSvg = visibleEdges
+      .map((edge, idx) => {
+        const src = layout.nodeMap.get(edge.source);
+        const dst = layout.nodeMap.get(edge.target);
+        if (!src || !dst) return "";
+        const { d } = buildEdgePath(src, dst, (idx % 5) - 2);
+        const dash = edge.style === "dashed" ? ' stroke-dasharray="5 4"' : "";
+        return `<path d="${d}" fill="none" stroke="#171a16" stroke-width="1.3" stroke-opacity="0.72"${dash} marker-end="url(#exportArrow)"/>`;
+      })
+      .join("");
+
+    const nodesSvg = layout.nodes
+      .map((placed) => {
+        const { node, x, y, w, h } = placed;
+        const isActor = node.kind === "actor";
+        const rx = isActor ? Math.min(w, h) / 2 : 5;
+        const fill = isActor ? "#e1e8c9" : "#cdd5b4";
+        const dash = isActor ? ' stroke-dasharray="5 4"' : "";
+        const textX = isActor ? x + w / 2 : x + 12;
+        const anchor = isActor ? ' text-anchor="middle"' : "";
+        return [
+          `<rect x="${x - 3}" y="${y + 3}" width="${w}" height="${h}" rx="${rx}" fill="rgba(23,26,22,0.18)"/>`,
+          `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="#171a16" stroke-width="1.5"${dash}/>`,
+          `<text x="${textX}" y="${y + 28}"${anchor} fill="#171a16" font-size="12" font-weight="800" font-family="Helvetica Neue, Arial, sans-serif">${esc(node.label)}</text>`,
+          `<text x="${textX}" y="${y + 46}"${anchor} fill="#393f34" font-size="10" font-weight="600" font-family="Courier New, monospace">${esc(node.file)}</text>`,
+        ].join("");
+      })
+      .join("");
+
+    const standalone = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}">`,
+      `<defs><marker id="exportArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#171a16"/></marker></defs>`,
+      `<rect width="${layout.width}" height="${layout.height}" fill="#949d7d"/>`,
+      groupSvg,
+      edgesSvg,
+      nodesSvg,
+      `</svg>`,
+    ].join("");
+
+    const blob = new Blob([standalone], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${data?.repository_name ?? "murphy"}-architecture.svg`;
+    link.download = `${data.repository_name}-architecture.svg`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -478,7 +539,6 @@ function ArchitectureDiagram({
           >
             {/* Vector layers, edges & labels */}
             <svg
-              ref={svgRef}
               className="arch-svg"
               viewBox={`0 0 ${layout.width} ${layout.height}`}
               width={layout.width}
@@ -630,25 +690,6 @@ function ArchitectureDiagram({
                   </g>
                 );
               })}
-
-              {/* Export-friendly node text fallback inside SVG */}
-              {layout.nodes.map((placed) => (
-                <g key={`svg-node-${placed.node.id}`} opacity={0}>
-                  <rect
-                    x={placed.x}
-                    y={placed.y}
-                    width={placed.w}
-                    height={placed.h}
-                    rx={5}
-                  />
-                  <text x={placed.x + 10} y={placed.y + 24}>
-                    {placed.node.label}
-                  </text>
-                  <text x={placed.x + 10} y={placed.y + 42}>
-                    {placed.node.file}
-                  </text>
-                </g>
-              ))}
             </svg>
 
             {/* Interactive HTML node cards */}
