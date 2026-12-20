@@ -31,7 +31,8 @@ class Settings(BaseSettings):
     )
 
     gemini_model: str = Field(
-        default="gemini-2.5-flash", description="Gemini model used for RAG generation"
+        default="gemini-3.5-flash-lite",
+        description="Gemini model used for RAG generation",
     )
 
     gemini_temperature: float = Field(

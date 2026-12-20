@@ -4,7 +4,6 @@ import json
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 
 from app.models.api_models import QueryRequest, QueryResponse
 from app.services.rag_service import RAGService
@@ -73,7 +72,7 @@ async def query(
             status_code=400,
             detail=str(exc),
         ) from exc
-    except ChatGoogleGenerativeAIError as exc:
+    except Exception as exc:
         error_text = str(exc)
         if "API_KEY_INVALID" in error_text or "API key not valid" in error_text:
             raise HTTPException(
@@ -137,7 +136,7 @@ async def query_stream(
                     yield _sse_event({"type": "done"})
         except ValueError as exc:
             yield _sse_event({"type": "error", "detail": str(exc)})
-        except ChatGoogleGenerativeAIError as exc:
+        except Exception as exc:
             error_text = str(exc)
             if "API_KEY_INVALID" in error_text or "API key not valid" in error_text:
                 detail = (

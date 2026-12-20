@@ -294,7 +294,7 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
               <dl className="hw-specs">
                 <div>
                   <dt>LLM</dt>
-                  <dd>gemini-2.5-flash</dd>
+                  <dd>gemini-3.5-flash-lite</dd>
                 </div>
                 <div>
                   <dt>INDEX</dt>
