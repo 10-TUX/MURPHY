@@ -407,4 +407,43 @@ def test_load_demo_repo_creates_and_reuses_session(mock_indexing_service):
     mock_indexing_service.build_rag_service.assert_called_once()
 
 
+def test_upload_rejects_invalid_github_url():
+    """Only valid public https://github.com/<owner>/<repo> URLs are allowed."""
+    response = client.post(
+        "/api/repo/upload",
+        data={"github_url": "file:///etc/passwd"},
+    )
+    assert response.status_code == 400
+    assert "github.com" in response.json()["detail"]
+    assert session_service.list_sessions() == []
+
+
+def test_upload_github_url_clones_and_creates_session(mock_indexing_service):
+    """Valid GitHub URL should shallow-clone into a managed temp workspace."""
+    def fake_clone(cmd, **_kwargs):
+        target = Path(cmd[-1])
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "app.py").write_text("print('hi')\n", encoding="utf-8")
+        result = MagicMock()
+        result.returncode = 0
+        result.stderr = ""
+        result.stdout = ""
+        return result
+
+    with patch("app.api.repository.subprocess.run", side_effect=fake_clone) as mock_run:
+        response = client.post(
+            "/api/repo/upload",
+            data={"github_url": "https://github.com/10-TUX/MURPHY"},
+        )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["source"] == "github_url"
+    assert data["file_count"] == 1
+    assert data["filename"] == "MURPHY"
+    assert session_service.get_session(data["session_id"]) is not None
+    assert mock_run.call_args.args[0][:4] == ["git", "clone", "--depth", "1"]
+
+
+
 

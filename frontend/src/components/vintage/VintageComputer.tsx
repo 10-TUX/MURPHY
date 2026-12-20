@@ -99,7 +99,7 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [isBusy, setIsBusy] = useState(false);
   const [screenOn, setScreenOn] = useState(true);
-  const [uploadMode, setUploadMode] = useState<"zip" | "local">("zip");
+  const [uploadMode, setUploadMode] = useState<"zip" | "local" | "github">("zip");
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">(
     "checking",
   );

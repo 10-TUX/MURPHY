@@ -80,6 +80,26 @@ export async function loadDemoRepository(): Promise<RepositoryUploadResponse> {
   return response.json() as Promise<RepositoryUploadResponse>;
 }
 
+export async function uploadGithubRepository(
+  githubUrl: string,
+): Promise<RepositoryUploadResponse> {
+  const formData = new FormData();
+  formData.append("github_url", githubUrl.trim());
+
+  const response = await fetch(`${API_BASE_URL}/api/repo/upload`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(response, `Clone failed (${response.status}).`),
+    );
+  }
+
+  return response.json() as Promise<RepositoryUploadResponse>;
+}
+
 export async function getStatus(sessionId?: string): Promise<StatusResponse> {
   const query = sessionId
     ? `?session_id=${encodeURIComponent(sessionId)}`

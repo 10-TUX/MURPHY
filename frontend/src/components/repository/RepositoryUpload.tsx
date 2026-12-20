@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   FileArchive,
   FolderOpen,
+  GitBranch,
   Loader2,
   Sparkles,
   Upload,
@@ -12,11 +13,12 @@ import {
 } from "lucide-react";
 import {
   loadDemoRepository,
+  uploadGithubRepository,
   uploadLocalRepository,
   uploadRepository,
 } from "../../services/api";
 
-type UploadMode = "zip" | "local";
+export type UploadMode = "zip" | "local" | "github";
 
 interface RepositoryUploadProps {
   onBusyChange?: (busy: boolean) => void;
@@ -46,6 +48,7 @@ function RepositoryUpload({
   };
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [localPath, setLocalPath] = useState<string>("");
+  const [githubUrl, setGithubUrl] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +124,33 @@ function RepositoryUpload({
     }
   };
 
+  const handleLoadGithub = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = githubUrl.trim();
+    if (!trimmed) return;
+
+    setIsUploading(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const result = await uploadGithubRepository(trimmed);
+      setSuccess(result.message || "GitHub repository cloned.");
+      navigate(
+        `/repository?session=${encodeURIComponent(result.session_id)}`,
+        { state: { upload: result } },
+      );
+    } catch (ghError) {
+      setError(
+        ghError instanceof Error
+          ? ghError.message
+          : "Failed to clone GitHub repository.",
+      );
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   const handleLoadDemo = async () => {
     setIsUploading(true);
     setError(null);
@@ -187,7 +217,20 @@ function RepositoryUpload({
           }}
         >
           <FolderOpen size={12} aria-hidden="true" />
-          LOCAL PATH
+          PATH
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "github"}
+          className={`crt-mode-tab${mode === "github" ? " is-active" : ""}`}
+          onClick={() => {
+            setMode("github");
+            setError(null);
+          }}
+        >
+          <GitBranch size={12} aria-hidden="true" />
+          GITHUB
         </button>
       </div>
 
@@ -266,7 +309,7 @@ function RepositoryUpload({
             </div>
           )}
         </div>
-      ) : (
+      ) : mode === "local" ? (
         <form className="crt-local-form" onSubmit={handleLoadLocal}>
           <label htmlFor="local-repo-path" className="crt-local-label">
             SERVER DIRECTORY PATH
@@ -293,6 +336,36 @@ function RepositoryUpload({
               </>
             ) : (
               "LOAD & INDEX"
+            )}
+          </button>
+        </form>
+      ) : (
+        <form className="crt-local-form" onSubmit={handleLoadGithub}>
+          <label htmlFor="github-repo-url" className="crt-local-label">
+            PUBLIC GITHUB REPOSITORY URL
+          </label>
+          <input
+            id="github-repo-url"
+            type="url"
+            className="crt-local-input"
+            placeholder="https://github.com/owner/repo"
+            value={githubUrl}
+            onChange={(event) => setGithubUrl(event.target.value)}
+            disabled={isUploading}
+            autoComplete="off"
+          />
+          <button
+            type="submit"
+            className="crt-analyze-btn"
+            disabled={isUploading || !githubUrl.trim()}
+          >
+            {isUploading ? (
+              <>
+                <Loader2 size={13} className="loading-icon" aria-hidden="true" />
+                CLONING...
+              </>
+            ) : (
+              "CLONE & INDEX"
             )}
           </button>
         </form>

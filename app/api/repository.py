@@ -1,4 +1,6 @@
 from pathlib import Path
+import re
+import subprocess
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -72,22 +74,41 @@ async def load_demo_repo() -> RepositoryUploadResponse:
     )
 
 
+_GITHUB_URL_RE = re.compile(
+    r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?$"
+)
+
+
+def _normalize_github_url(raw_url: str) -> str:
+    cleaned = raw_url.strip()
+    if not _GITHUB_URL_RE.match(cleaned):
+        raise HTTPException(
+            status_code=400,
+            detail="Only valid public https://github.com/<owner>/<repo> URLs are supported.",
+        )
+    return cleaned.rstrip("/")
+
+
 @router.post("/upload", status_code=201)
 async def upload_repo(
     file: UploadFile | None = File(default=None),
     repository_path: str | None = Form(default=None),
+    github_url: str | None = Form(default=None),
 ) -> RepositoryUploadResponse:
     """
-    Upload a zip file or provide a local path to a repository.
+    Upload a zip file, provide a local path, or clone a public GitHub URL.
     """
+    provided = sum(
+        bool(item) for item in (file, repository_path, github_url)
+    )
 
-    if not file and not repository_path:
+    if provided == 0:
         raise HTTPException(
             status_code=400,
             detail="Either a file or a repository path must be provided.",
         )
 
-    if file and repository_path:
+    if provided > 1:
         raise HTTPException(
             status_code=400,
             detail="Provide either a file or a repository path, not both.",
@@ -97,6 +118,66 @@ async def upload_repo(
     session_id = str(uuid4())
     indexing_service = RepositoryIndexingService()
     max_upload_bytes = get_settings().max_upload_size_mb * 1024 * 1024
+
+    # Public GitHub repository shallow clone
+    if github_url is not None:
+        normalized_url = _normalize_github_url(github_url)
+        repo_name = normalized_url.rsplit("/", 1)[-1].removesuffix(".git")
+        workspace = TemporaryDirectory(prefix="murphy_gh_")
+        try:
+            clone_path = Path(workspace.name) / repo_name
+            try:
+                proc = subprocess.run(
+                    ["git", "clone", "--depth", "1", "--", normalized_url, str(clone_path)],
+                    shell=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise HTTPException(
+                    status_code=504,
+                    detail="Cloning GitHub repository timed out after 90 seconds.",
+                ) from exc
+
+            if proc.returncode != 0:
+                reason = (proc.stderr or proc.stdout or "git clone failed").strip()
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Failed to clone GitHub repository: {reason[:240]}",
+                )
+
+            file_metadata = collect_file_metadata(clone_path)
+            try:
+                rag_service = indexing_service.build_rag_service(clone_path)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+            session_service.create_session(
+                session_id=session_id,
+                repository_path=clone_path,
+                source="github_url",
+                workspace=workspace,
+            )
+            session_service.set_rag_service(
+                session_id=session_id,
+                rag_service=rag_service,
+            )
+
+            return RepositoryUploadResponse(
+                status="success",
+                source="github_url",
+                filename=repo_name,
+                repository_path=str(clone_path),
+                session_id=session_id,
+                file_count=len(file_metadata),
+                files=[item.model_dump(mode="json") for item in file_metadata],
+                message="GitHub repository cloned and indexed successfully.",
+            )
+        except Exception:
+            workspace.cleanup()
+            raise
 
     # Local path repository
     if repository_path is not None:
