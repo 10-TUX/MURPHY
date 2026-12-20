@@ -105,6 +105,15 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
   );
   const [activeSessions, setActiveSessions] = useState<SessionSummary[]>([]);
   const [apiLatencyMs, setApiLatencyMs] = useState<number | null>(null);
+  const [activeStage, setActiveStage] = useState(0);
+
+  useEffect(() => {
+    if (!isBusy) return;
+    const id = window.setInterval(() => {
+      setActiveStage((prev) => (prev + 1) % PIPELINE_STEPS.length);
+    }, 950);
+    return () => window.clearInterval(id);
+  }, [isBusy]);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,18 +264,25 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
             <div className="hw-card">
               <div className="hw-card-head">
                 <span>&gt; RAG_PIPELINE</span>
-                <span>05 STAGES</span>
+                <span>{isBusy ? `STAGE 0${activeStage + 1}` : "05 STAGES"}</span>
               </div>
               <ol className="hw-pipeline-list">
-                {PIPELINE_STEPS.map((step) => (
-                  <li key={step.id} className="hw-pipeline-item">
-                    <span className="hw-step-id">{step.id}</span>
-                    <div className="hw-step-copy">
-                      <strong>{step.name}</strong>
-                      <span>{step.note}</span>
-                    </div>
-                  </li>
-                ))}
+                {PIPELINE_STEPS.map((step, index) => {
+                  const isActiveStage = isBusy && activeStage === index;
+                  const isDoneStage = isBusy && index < activeStage;
+                  return (
+                    <li
+                      key={step.id}
+                      className={`hw-pipeline-item${isActiveStage ? " is-active" : isDoneStage ? " is-done" : ""}`}
+                    >
+                      <span className="hw-step-id">{step.id}</span>
+                      <div className="hw-step-copy">
+                        <strong>{step.name}</strong>
+                        <span>{step.note}</span>
+                      </div>
+                    </li>
+                  );
+                })}
               </ol>
             </div>
 

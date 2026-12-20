@@ -326,12 +326,35 @@
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  padding-bottom: 6px;
+  padding: 5px 6px 6px;
+  margin: 0 -6px;
+  border-radius: 3px;
   border-bottom: 1px dashed rgba(23, 26, 22, 0.22);
+  transition: background 180ms ease, transform 160ms ease;
+}
+
+.hw-pipeline-item:hover {
+  background: rgba(166, 214, 42, 0.22);
+  transform: translateX(2px);
+}
+
+.hw-pipeline-item.is-active {
+  background: rgba(232, 86, 30, 0.18);
+  border-bottom-color: var(--orange);
+}
+
+.hw-pipeline-item.is-active .hw-step-id {
+  background: var(--orange);
+  color: #fff6f1;
+}
+
+.hw-pipeline-item.is-done .hw-step-id {
+  background: var(--ink);
+  color: var(--lime-bright);
 }
 
 .hw-pipeline-item:last-child {
-  padding-bottom: 0;
+  padding-bottom: 5px;
   border-bottom: none;
 }
 
