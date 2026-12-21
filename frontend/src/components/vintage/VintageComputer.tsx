@@ -17,6 +17,10 @@ import "./VintageComputer.css";
 
 interface VintageComputerProps {
   onReplayIntro?: () => void;
+  controlledMode?: "zip" | "local" | "github";
+  onModeChange?: (mode: "zip" | "local" | "github") => void;
+  onBusyChange?: (busy: boolean) => void;
+  hideFooter?: boolean;
 }
 
 const PIPELINE_STEPS = [
@@ -94,12 +98,23 @@ function FlaredFlourish({ flip = false }: { flip?: boolean }) {
   );
 }
 
-function VintageComputer({ onReplayIntro }: VintageComputerProps) {
+function VintageComputer({
+  onReplayIntro,
+  controlledMode,
+  onModeChange,
+  onBusyChange,
+  hideFooter = false,
+}: VintageComputerProps) {
   const navigate = useNavigate();
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const [isBusy, setIsBusy] = useState(false);
   const [screenOn, setScreenOn] = useState(true);
-  const [uploadMode, setUploadMode] = useState<"zip" | "local" | "github">("zip");
+  const [internalMode, setInternalMode] = useState<"zip" | "local" | "github">("zip");
+  const uploadMode = controlledMode ?? internalMode;
+  const setUploadMode = (nextMode: "zip" | "local" | "github") => {
+    setInternalMode(nextMode);
+    onModeChange?.(nextMode);
+  };
   const [apiState, setApiState] = useState<"checking" | "online" | "offline">(
     "checking",
   );
@@ -114,6 +129,10 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
     }, 950);
     return () => window.clearInterval(id);
   }, [isBusy]);
+
+  useEffect(() => {
+    onBusyChange?.(isBusy);
+  }, [isBusy, onBusyChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -546,6 +565,7 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
       </section>
 
       {/* Bottom technical footer with safety-orange trapezoid CTA */}
+      {!hideFooter && (
       <footer className="hw-footer">
         <div className="hw-footer-left">
           <span className="hw-badge-solid">XX1</span>
@@ -572,6 +592,7 @@ function VintageComputer({ onReplayIntro }: VintageComputerProps) {
           </span>
         </div>
       </footer>
+      )}
     </main>
   );
 }
