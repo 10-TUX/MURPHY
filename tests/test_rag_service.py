@@ -464,3 +464,25 @@ def test_rag_service_rejects_invalid_broad_top_k():
             llm=FakeMessagesListChatModel(responses=[AIMessage(content="ok")]),
             broad_top_k=0,
         )
+
+
+def test_invoke_prepends_extra_docs_and_deduplicates():
+    retrieved_doc = Document(
+        page_content="def helper(): pass",
+        metadata={"source": "utils.py", "start_line": 1, "end_line": 1},
+    )
+    attached_doc = Document(
+        page_content="def target(): return 42",
+        metadata={"source": "target.py", "start_line": 1, "end_line": 1},
+    )
+    rag = RAGService(
+        vector_store=MagicMock(),
+        llm=FakeMessagesListChatModel(responses=[AIMessage(content="Returns 42.")]),
+        retriever=FakeRetriever(documents=[retrieved_doc, attached_doc]),
+    )
+
+    result = rag.invoke("Explain target.py", extra_docs=[attached_doc])
+
+    assert result.answer == "Returns 42."
+    assert result.documents[0].metadata["source"] == "target.py"
+    assert len(result.documents) == 2

@@ -114,10 +114,19 @@ function FileTree({
         <li key={`file:${node.path}`} role="treeitem" aria-selected={isActive}>
           <button
             type="button"
+            draggable
+            onDragStart={(event) => {
+              event.dataTransfer.setData(
+                "application/x-murphy-file",
+                node.file.relative_path,
+              );
+              event.dataTransfer.setData("text/plain", node.path);
+              event.dataTransfer.effectAllowed = "copy";
+            }}
             className={`ft-row ft-file${isActive ? " is-active" : ""}${isHighlighted ? " is-highlighted" : ""}`}
             style={{ paddingLeft: `${26 + depth * 14}px` }}
             onClick={() => onSelectFile(node.file.relative_path)}
-            title={`Preview ${node.path}`}
+            title={`Click to preview · Drag into chat to attach (${node.path})`}
           >
             {depth > 0 && (
               <span className="ft-guides" aria-hidden="true">

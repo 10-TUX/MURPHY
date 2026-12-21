@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent,
 } from "react";
 import {
   Download,
@@ -493,12 +492,26 @@ function ArchitectureDiagram({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.82);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef({ zoom: 0.82, pan: { x: 0, y: 0 } });
   const dragState = useRef<{
     startX: number;
     startY: number;
     originX: number;
     originY: number;
   } | null>(null);
+  const pinchState = useRef<{
+    dist: number;
+    midX: number;
+    midY: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    viewRef.current = { zoom, pan };
+  }, [zoom, pan]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -625,30 +638,161 @@ function ArchitectureDiagram({
     setPan({ x: 0, y: 0 });
   };
 
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const delta = event.deltaY < 0 ? 0.08 : -0.08;
-    setZoom((prev) =>
-      Math.min(1.9, Math.max(0.32, Number((prev + delta).toFixed(2)))),
-    );
-  };
+  /**
+   * Native non-passive wheel + touch pinch listeners:
+   *  - Regular wheel / two-finger scroll -> pans diagram (X & Y) WITHOUT zooming.
+   *  - Trackpad pinch (ctrlKey/metaKey wheel) -> zooms around cursor like Photos.
+   *  - Touchscreen two-finger pinch -> zooms around midpoint & pans simultaneously.
+   */
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+
+    const clampZoom = (z: number) => Math.min(2.5, Math.max(0.3, z));
+
+    const applyZoomAt = (
+      nextZoomRaw: number,
+      clientX: number,
+      clientY: number,
+      baseZoom: number,
+      basePanX: number,
+      basePanY: number,
+    ) => {
+      const nextZoom = clampZoom(nextZoomRaw);
+      const rect = el.getBoundingClientRect();
+      const rx = clientX - (rect.left + rect.width / 2);
+      const ry = clientY - rect.top;
+      const ratio = nextZoom / baseZoom;
+      const nextPan = {
+        x: rx - (rx - basePanX) * ratio,
+        y: ry - (ry - basePanY) * ratio,
+      };
+      viewRef.current = { zoom: nextZoom, pan: nextPan };
+      setZoom(nextZoom);
+      setPan(nextPan);
+    };
+
+    const onWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      const modeScale =
+        event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 800 : 1;
+      const dx = event.deltaX * modeScale;
+      const dy = event.deltaY * modeScale;
+
+      if (event.ctrlKey || event.metaKey) {
+        // Trackpad pinch-to-zoom (or Ctrl + wheel) centered at pointer
+        const { zoom: curZoom, pan: curPan } = viewRef.current;
+        const factor = Math.exp(-dy * 0.008);
+        applyZoomAt(
+          curZoom * factor,
+          event.clientX,
+          event.clientY,
+          curZoom,
+          curPan.x,
+          curPan.y,
+        );
+        return;
+      }
+
+      // Normal scroll / two-finger swipe pans cleanly without changing zoom
+      const nextPan = {
+        x: viewRef.current.pan.x - dx,
+        y: viewRef.current.pan.y - dy,
+      };
+      viewRef.current = { zoom: viewRef.current.zoom, pan: nextPan };
+      setPan(nextPan);
+    };
+
+    const getTouchMetrics = (touches: TouchList) => {
+      const t1 = touches[0];
+      const t2 = touches[1];
+      const dx = t2.clientX - t1.clientX;
+      const dy = t2.clientY - t1.clientY;
+      return {
+        dist: Math.hypot(dx, dy),
+        midX: (t1.clientX + t2.clientX) / 2,
+        midY: (t1.clientY + t2.clientY) / 2,
+      };
+    };
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length === 2) {
+        event.preventDefault();
+        const { dist, midX, midY } = getTouchMetrics(event.touches);
+        pinchState.current = {
+          dist: Math.max(1, dist),
+          midX,
+          midY,
+          zoom: viewRef.current.zoom,
+          panX: viewRef.current.pan.x,
+          panY: viewRef.current.pan.y,
+        };
+        dragState.current = null;
+      }
+    };
+
+    const onTouchMove = (event: TouchEvent) => {
+      if (event.touches.length === 2 && pinchState.current) {
+        event.preventDefault();
+        const start = pinchState.current;
+        const { dist, midX, midY } = getTouchMetrics(event.touches);
+        const nextZoom = clampZoom(start.zoom * (dist / start.dist));
+        const rect = el.getBoundingClientRect();
+        const startRx = start.midX - (rect.left + rect.width / 2);
+        const startRy = start.midY - rect.top;
+        const curRx = midX - (rect.left + rect.width / 2);
+        const curRy = midY - rect.top;
+        const ratio = nextZoom / start.zoom;
+        const nextPan = {
+          x: curRx - (startRx - start.panX) * ratio,
+          y: curRy - (startRy - start.panY) * ratio,
+        };
+        viewRef.current = { zoom: nextZoom, pan: nextPan };
+        setZoom(nextZoom);
+        setPan(nextPan);
+      }
+    };
+
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.touches.length < 2) {
+        pinchState.current = null;
+      }
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd);
+    el.addEventListener("touchcancel", onTouchEnd);
+
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, [loading, error]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch" && pinchState.current) return;
     if ((event.target as HTMLElement).closest(".arch-node")) return;
     dragState.current = {
       startX: event.clientX,
       startY: event.clientY,
-      originX: pan.x,
-      originY: pan.y,
+      originX: viewRef.current.pan.x,
+      originY: viewRef.current.pan.y,
     };
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragState.current) return;
-    setPan({
+    if (pinchState.current || !dragState.current) return;
+    const nextPan = {
       x: dragState.current.originX + (event.clientX - dragState.current.startX),
       y: dragState.current.originY + (event.clientY - dragState.current.startY),
-    });
+    };
+    viewRef.current = { zoom: viewRef.current.zoom, pan: nextPan };
+    setPan(nextPan);
   };
 
   const handlePointerUp = () => {
@@ -777,7 +921,7 @@ function ArchitectureDiagram({
             type="button"
             className="arch-ctrl-btn"
             onClick={() =>
-              setZoom((z) => Math.max(0.32, Number((z - 0.1).toFixed(2))))
+              setZoom((z) => Math.max(0.3, Number((z - 0.1).toFixed(2))))
             }
             aria-label="Zoom out"
           >
@@ -788,7 +932,7 @@ function ArchitectureDiagram({
             type="button"
             className="arch-ctrl-btn"
             onClick={() =>
-              setZoom((z) => Math.min(1.9, Number((z + 0.1).toFixed(2))))
+              setZoom((z) => Math.min(2.5, Number((z + 0.1).toFixed(2))))
             }
             aria-label="Zoom in"
           >
@@ -826,8 +970,8 @@ function ArchitectureDiagram({
       {/* Main canvas + inspector */}
       <div className="arch-body">
         <div
+          ref={canvasRef}
           className="arch-canvas"
-          onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -1189,7 +1333,7 @@ function ArchitectureDiagram({
           <i className="leg-out" /> DEPENDENCY (DOWNSTREAM)
         </span>
         <span>
-          CORE BACKEND FLOW BY DEFAULT · CLICK + FRONTEND FOR FULL STACK · EXPORT SVG OR 2× PNG
+          SCROLL TO PAN · PINCH OR +/- TO ZOOM · DRAG TO MOVE · EXPORT SVG / 2× PNG
         </span>
       </div>
     </div>

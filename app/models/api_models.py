@@ -34,6 +34,7 @@ class QueryRequest(BaseModel):
     """Request containing a user's question."""
 
     question: str = Field(min_length=1)
+    attached_files: list[str] = Field(default_factory=list)
 
 
 class SourceReference(BaseModel):

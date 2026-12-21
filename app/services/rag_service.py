@@ -223,13 +223,19 @@ class RAGService:
 
         return retrieved
 
-    def invoke(self, question: str):
+    def invoke(
+        self,
+        question: str,
+        extra_docs: list[Document] | None = None,
+    ):
         """Run the complete RAG pipeline and update conversation history."""
 
         if not question.strip():
             raise ValueError("Question cannot be empty.")
 
         documents = self.retrieve(question)
+        if extra_docs:
+            documents = self._dedupe_docs([*extra_docs, *documents])
         context = self._build_context(documents)
         response = self.chain.invoke(
             {
@@ -242,12 +248,18 @@ class RAGService:
 
         return RAGResult(answer=response, documents=documents)
 
-    def stream_invoke(self, question: str):
+    def stream_invoke(
+        self,
+        question: str,
+        extra_docs: list[Document] | None = None,
+    ):
         """Stream retrieved documents and answer tokens while updating history."""
         if not question.strip():
             raise ValueError("Question cannot be empty.")
 
         documents = self.retrieve(question)
+        if extra_docs:
+            documents = self._dedupe_docs([*extra_docs, *documents])
         context = self._build_context(documents)
         yield ("sources", documents)
 

@@ -44,6 +44,11 @@
 
 .ft-file {
   font-weight: 500;
+  cursor: grab;
+}
+
+.ft-file:active {
+  cursor: grabbing;
 }
 
 .ft-row:hover {

@@ -169,6 +169,7 @@ export async function getHistory(sessionId: string): Promise<HistoryResponse> {
 export async function queryRepository(
   sessionId: string,
   question: string,
+  attachedFiles?: string[],
 ): Promise<QueryResponse> {
   const response = await fetch(
     `${API_BASE_URL}/api/query?session_id=${encodeURIComponent(sessionId)}`,
@@ -177,7 +178,12 @@ export async function queryRepository(
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({
+        question,
+        ...(attachedFiles && attachedFiles.length > 0
+          ? { attached_files: attachedFiles }
+          : {}),
+      }),
     },
   );
 
@@ -200,6 +206,7 @@ export async function streamQueryRepository(
   sessionId: string,
   question: string,
   handlers: StreamQueryHandlers,
+  attachedFiles?: string[],
 ): Promise<void> {
   const response = await fetch(
     `${API_BASE_URL}/api/query/stream?session_id=${encodeURIComponent(sessionId)}`,
@@ -208,7 +215,12 @@ export async function streamQueryRepository(
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({
+        question,
+        ...(attachedFiles && attachedFiles.length > 0
+          ? { attached_files: attachedFiles }
+          : {}),
+      }),
     },
   );
 

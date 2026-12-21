@@ -158,6 +158,7 @@
   min-width: 0;
   overflow: hidden;
   cursor: grab;
+  touch-action: none;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -173,7 +174,7 @@
   position: relative;
   transform-origin: top center;
   flex-shrink: 0;
-  transition: transform 80ms linear;
+  will-change: transform;
 }
 
 .arch-svg {

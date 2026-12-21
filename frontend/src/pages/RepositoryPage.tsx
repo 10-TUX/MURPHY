@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -22,9 +23,11 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Copy,
+  FileCode2,
   GitBranch,
   Loader2,
   MessageSquare,
+  Paperclip,
   Search,
   Send,
   Sparkles,
@@ -46,6 +49,7 @@ import {
   buildFileTree,
   collectFolderPaths,
   getAncestorFolders,
+  normalizeRepoPath,
 } from "../components/repository/fileTreeUtils";
 import type {
   FileMetadata,
@@ -57,6 +61,7 @@ import "./RepositoryPage.css";
 
 interface ChatEntry extends HistoryMessage {
   sources?: SourceReference[];
+  attachedFiles?: string[];
 }
 
 interface LocationState {
@@ -123,6 +128,8 @@ function RepositoryPage() {
   const [hasSessionError, setHasSessionError] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [question, setQuestion] = useState<string>("");
+  const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
+  const [isDragOverChat, setIsDragOverChat] = useState<boolean>(false);
   const [isQuerying, setIsQuerying] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<"chat" | "flow">(
@@ -135,6 +142,7 @@ function RepositoryPage() {
   } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const dragDepthRef = useRef<number>(0);
 
   const displayedStatus = sessionId ? statusText : "NO SESSION";
   const displayedHasError = sessionId ? hasSessionError : true;
@@ -240,45 +248,54 @@ function RepositoryPage() {
     const trimmed = rawQuestion.trim();
     if (!trimmed || !sessionId || isQuerying) return;
 
+    const currentAttachments = [...attachedFiles];
+
     setError(null);
     setIsQuerying(true);
     setQuestion("");
+    setAttachedFiles([]);
     setMessages((prev) => [
       ...prev,
-      { role: "user", content: trimmed },
+      { role: "user", content: trimmed, attachedFiles: currentAttachments },
       { role: "assistant", content: "", sources: [] },
     ]);
 
     try {
-      await streamQueryRepository(sessionId, trimmed, {
-        onSources(sources) {
-          setMessages((prev) => {
-            const copy = [...prev];
-            const last = copy[copy.length - 1];
-            if (last && last.role === "assistant") {
-              copy[copy.length - 1] = { ...last, sources };
-            }
-            return copy;
-          });
+      await streamQueryRepository(
+        sessionId,
+        trimmed,
+        {
+          onSources(sources) {
+            setMessages((prev) => {
+              const copy = [...prev];
+              const last = copy[copy.length - 1];
+              if (last && last.role === "assistant") {
+                copy[copy.length - 1] = { ...last, sources };
+              }
+              return copy;
+            });
+          },
+          onToken(text) {
+            setMessages((prev) => {
+              const copy = [...prev];
+              const last = copy[copy.length - 1];
+              if (last && last.role === "assistant") {
+                copy[copy.length - 1] = {
+                  ...last,
+                  content: last.content + text,
+                };
+              }
+              return copy;
+            });
+          },
         },
-        onToken(text) {
-          setMessages((prev) => {
-            const copy = [...prev];
-            const last = copy[copy.length - 1];
-            if (last && last.role === "assistant") {
-              copy[copy.length - 1] = {
-                ...last,
-                content: last.content + text,
-              };
-            }
-            return copy;
-          });
-        },
-      });
+        currentAttachments,
+      );
     } catch (queryError) {
-      // Drop optimistic user + assistant bubbles and restore question for easy retry.
+      // Drop optimistic user + assistant bubbles and restore question & attachments for retry.
       setMessages((prev) => prev.slice(0, -2));
       setQuestion(trimmed);
+      setAttachedFiles(currentAttachments);
       setError(
         queryError instanceof Error
           ? queryError.message
@@ -287,6 +304,54 @@ function RepositoryPage() {
     } finally {
       setIsQuerying(false);
     }
+  };
+
+  const handleAttachFile = (rawPath: string) => {
+    const normalized = normalizeRepoPath(rawPath);
+    if (!normalized) return;
+    setActiveView("chat");
+    setAttachedFiles((prev) => {
+      if (prev.includes(normalized) || prev.length >= 6) return prev;
+      return [...prev, normalized];
+    });
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const handleRemoveAttachedFile = (pathToRemove: string) => {
+    setAttachedFiles((prev) => prev.filter((item) => item !== pathToRemove));
+  };
+
+  const isMurphyFileDrag = (event: DragEvent<HTMLElement>) =>
+    Array.from(event.dataTransfer.types).includes("application/x-murphy-file");
+
+  const handleChatDragEnter = (event: DragEvent<HTMLElement>) => {
+    if (!isMurphyFileDrag(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragOverChat(true);
+  };
+
+  const handleChatDragOver = (event: DragEvent<HTMLElement>) => {
+    if (!isMurphyFileDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleChatDragLeave = (event: DragEvent<HTMLElement>) => {
+    if (!isMurphyFileDrag(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragOverChat(false);
+    }
+  };
+
+  const handleChatDrop = (event: DragEvent<HTMLElement>) => {
+    const rawPath = event.dataTransfer.getData("application/x-murphy-file");
+    dragDepthRef.current = 0;
+    setIsDragOverChat(false);
+    if (!rawPath) return;
+    event.preventDefault();
+    handleAttachFile(rawPath);
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -526,7 +591,19 @@ function RepositoryPage() {
           </div>
 
           <div className="repo-chat-split">
-          <div className="repo-chat-main">
+          <div
+            className={`repo-chat-main${isDragOverChat ? " is-drag-over" : ""}`}
+            onDragEnter={handleChatDragEnter}
+            onDragOver={handleChatDragOver}
+            onDragLeave={handleChatDragLeave}
+            onDrop={handleChatDrop}
+          >
+          {isDragOverChat && (
+            <div className="repo-drop-overlay" aria-hidden="true">
+              <Paperclip size={22} />
+              <span>DROP FILE TO ATTACH TO CHAT</span>
+            </div>
+          )}
           <div className="repo-messages">
             {messages.length === 0 ? (
               <div className="repo-empty-state">
@@ -566,6 +643,23 @@ function RepositoryPage() {
                       </span>
                       {!isUser && <CopyButton text={message.content} />}
                     </div>
+
+                    {isUser &&
+                      message.attachedFiles &&
+                      message.attachedFiles.length > 0 && (
+                        <div className="repo-user-attachments">
+                          {message.attachedFiles.map((filePath) => (
+                            <span
+                              key={filePath}
+                              className="repo-attachment-chip is-static"
+                              title={filePath}
+                            >
+                              <FileCode2 size={11} aria-hidden="true" />
+                              {filePath.split("/").pop() ?? filePath}
+                            </span>
+                          ))}
+                        </div>
+                      )}
 
                     <div className="repo-message-body">
                       <ReactMarkdown
@@ -656,33 +750,61 @@ function RepositoryPage() {
             </div>
           )}
 
-          <form className="repo-composer" onSubmit={handleSubmit}>
-            <textarea
-              ref={inputRef}
-              rows={2}
-              className="repo-input"
-              placeholder="Ask about files, functions, architecture..."
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={!sessionId || isQuerying}
-            />
-            <button
-              type="submit"
-              className="repo-send-button"
-              disabled={!sessionId || isQuerying || !question.trim()}
-            >
-              {isQuerying ? (
-                <Loader2
-                  size={14}
-                  className="loading-icon"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Send size={14} aria-hidden="true" />
-              )}
-              SEND
-            </button>
+          <form className="repo-composer-wrap" onSubmit={handleSubmit}>
+            {attachedFiles.length > 0 && (
+              <div className="repo-attachments" aria-label="Attached files">
+                {attachedFiles.map((filePath) => (
+                  <span
+                    key={filePath}
+                    className="repo-attachment-chip"
+                    title={filePath}
+                  >
+                    <FileCode2 size={11} aria-hidden="true" />
+                    <span>{filePath.split("/").pop() ?? filePath}</span>
+                    <button
+                      type="button"
+                      className="repo-attachment-remove"
+                      onClick={() => handleRemoveAttachedFile(filePath)}
+                      aria-label={`Remove ${filePath}`}
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="repo-composer">
+              <textarea
+                ref={inputRef}
+                rows={2}
+                className="repo-input"
+                placeholder={
+                  attachedFiles.length > 0
+                    ? "Ask about attached file(s)..."
+                    : "Ask about files, functions, architecture... (or drag a file here)"
+                }
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={handleKeyDown}
+                disabled={!sessionId || isQuerying}
+              />
+              <button
+                type="submit"
+                className="repo-send-button"
+                disabled={!sessionId || isQuerying || !question.trim()}
+              >
+                {isQuerying ? (
+                  <Loader2
+                    size={14}
+                    className="loading-icon"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Send size={14} aria-hidden="true" />
+                )}
+                SEND
+              </button>
+            </div>
           </form>
           </div>
           {previewTarget && sessionId && (
