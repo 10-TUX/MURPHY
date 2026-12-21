@@ -27,8 +27,9 @@ const STATS = [
 ];
 
 /**
- * Full-bleed falling Matrix digital code rain rendered on a single GPU-friendly
- * 2D canvas in crisp dark charcoal ink (#171a16) behind the orange section UI.
+ * Full-bleed falling Matrix digital code rain rendered on a single lightweight
+ * 1× DPR 2D canvas throttled to ~26 fps (more authentic retro look + much lower
+ * CPU/GPU overhead so scroll transitions stay locked at 60–144 fps).
  */
 function MatrixRainCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -44,76 +45,81 @@ function MatrixRainCanvas() {
     ).matches;
 
     const fontSize = 16;
-    const colSpacing = 22;
+    const colSpacing = 26;
+    const frameIntervalMs = 38; // ~26 fps
     let width = 0;
     let height = 0;
     let drops: number[] = [];
     let speeds: number[] = [];
     let frameId = 0;
+    let lastDraw = 0;
     let isRunning = false;
 
-    const curtainEl = canvas.parentElement;
+    const contentEl = canvas.parentElement;
 
     const resize = () => {
-      width = curtainEl?.clientWidth || window.innerWidth;
-      height = curtainEl?.clientHeight || window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      width = contentEl?.clientWidth || window.innerWidth;
+      height = contentEl?.clientHeight || window.innerHeight;
+      // 1× DPR keeps glyph trails authentic and cuts fill cost by 2.25×–4×
+      canvas.width = Math.max(1, Math.round(width));
+      canvas.height = Math.max(1, Math.round(height));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.font = `700 ${fontSize}px "Courier New", monospace`;
       ctx.textBaseline = "top";
+      ctx.fillStyle = "#e8561e";
+      ctx.fillRect(0, 0, width, height);
 
       const cols = Math.ceil(width / colSpacing);
       drops = Array.from(
         { length: cols },
-        () => Math.random() * -(height / fontSize) * 1.4,
+        () => Math.random() * -(height / fontSize) * 1.1,
       );
       speeds = Array.from(
         { length: cols },
-        () => 0.35 + Math.random() * 0.65,
+        () => 0.65 + Math.random() * 0.9,
       );
     };
 
-    const drawFrame = () => {
+    const drawStep = () => {
       // Soft orange veil creates smooth falling trail fade
-      ctx.fillStyle = "rgba(232, 86, 30, 0.14)";
+      ctx.fillStyle = "rgba(232, 86, 30, 0.2)";
       ctx.fillRect(0, 0, width, height);
 
+      ctx.fillStyle = "rgba(23, 26, 22, 0.56)";
       for (let i = 0; i < drops.length; i++) {
         const y = drops[i] * fontSize;
         if (y > -fontSize && y < height + fontSize) {
           const ch =
             MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
-          const x = i * colSpacing;
-          // Bright crisp lead glyph
-          ctx.fillStyle = "rgba(23, 26, 22, 0.56)";
-          ctx.fillText(ch, x, y);
-          // Slight secondary glyph for depth
-          if (Math.random() > 0.45) {
-            const trailCh =
-              MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
-            ctx.fillStyle = "rgba(23, 26, 22, 0.24)";
-            ctx.fillText(trailCh, x, y - fontSize);
-          }
+          ctx.fillText(ch, i * colSpacing, y);
         }
         drops[i] += speeds[i];
-        if (drops[i] * fontSize > height + 40 && Math.random() > 0.96) {
-          drops[i] = -Math.random() * 14;
-          speeds[i] = 0.35 + Math.random() * 0.65;
+        if (drops[i] * fontSize > height + 40 && Math.random() > 0.95) {
+          drops[i] = -Math.random() * 12;
+          speeds[i] = 0.65 + Math.random() * 0.9;
         }
-      }
-
-      if (isRunning && !prefersReduced) {
-        frameId = window.requestAnimationFrame(drawFrame);
       }
     };
 
+    const loop = (now: number) => {
+      if (!isRunning || prefersReduced) return;
+      if (now - lastDraw >= frameIntervalMs) {
+        lastDraw = now;
+        drawStep();
+      }
+      frameId = window.requestAnimationFrame(loop);
+    };
+
     const syncActive = () => {
-      const active = curtainEl?.dataset.active !== "0";
+      const active = contentEl?.dataset.active === "1";
       if (active && !isRunning) {
         isRunning = true;
-        drawFrame();
+        lastDraw = 0;
+        if (prefersReduced) {
+          drawStep();
+        } else {
+          frameId = window.requestAnimationFrame(loop);
+        }
       } else if (!active && isRunning) {
         isRunning = false;
         window.cancelAnimationFrame(frameId);
@@ -122,15 +128,13 @@ function MatrixRainCanvas() {
     };
 
     resize();
-    // Seed one static frame so the curtain never flashes empty on entry
-    drawFrame();
+    // Seed initial columns so the curtain never flashes blank on entry
+    for (let s = 0; s < 6; s++) drawStep();
     syncActive();
 
-    const observer = curtainEl
-      ? new MutationObserver(syncActive)
-      : null;
-    if (observer && curtainEl) {
-      observer.observe(curtainEl, {
+    const observer = contentEl ? new MutationObserver(syncActive) : null;
+    if (observer && contentEl) {
+      observer.observe(contentEl, {
         attributes: true,
         attributeFilter: ["data-active"],
       });
@@ -160,14 +164,24 @@ function OrangeCurtain({
       className="oc-scroll-track"
       aria-label="Capabilities and quick launch"
     >
-      {/* Fixed curtain that expands smoothly out of the bottom orange trapezoid */}
-      <div className="oc-curtain" id="murphy-orange-curtain" data-active="0">
+      {/* Pure GPU-composited solid trapezoid layer (static clip-path, scaled with transform) */}
+      <div
+        className="oc-wipe-layer"
+        id="murphy-orange-wipe"
+        aria-hidden="true"
+      />
+
+      {/* Inner content layer — fades in once the orange wipe covers the viewport */}
+      <div
+        className="oc-content"
+        id="murphy-orange-content"
+        data-active="0"
+      >
         <MatrixRainCanvas />
-        <div className="oc-grain" aria-hidden="true" />
 
         {/* Giant kinetic black display marquee */}
         <div className="oc-marquee" aria-hidden="true">
-          <div className="oc-marquee-track">
+          <div className="oc-marquee-track" id="murphy-orange-marquee">
             <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
             <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
           </div>

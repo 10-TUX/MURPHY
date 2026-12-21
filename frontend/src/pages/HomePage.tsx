@@ -19,6 +19,7 @@ function HomePage() {
   const rootRef = useRef<HTMLDivElement>(null);
   const orangeTrackRef = useRef<HTMLDivElement>(null);
   const hudPctRef = useRef<HTMLSpanElement>(null);
+  const ctaBtnRef = useRef<HTMLButtonElement>(null);
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     try {
@@ -50,110 +51,192 @@ function HomePage() {
   }, []);
 
   /**
-   * ZERO React re-renders during scroll!
-   * Updates CSS custom properties and percentage text nodes directly inside
-   * requestAnimationFrame for silky-smooth 60fps choreography:
-   *   1) Orange bottom-center trapezoid morphs/expands to fill the full screen
-   *   2) Holds full-bleed with falling Matrix code rain & CLI transcript
-   *   3) Slides smoothly upward off-screen revealing the Viewfinder Finale
+   * Pure GPU-composited scroll choreography — ZERO React re-renders, ZERO
+   * dynamic clip-path, ZERO root CSS variable churn, ZERO layout reads on scroll!
+   *   1) Solid orange trapezoid (static clip-path) scales up via transform from
+   *      the exact LOAD CODEBASE button size to swallow the full viewport.
+   *   2) Matrix rain & CLI transcript fade in cleanly over the solid orange.
+   *   3) Both layers slide straight upward revealing the Viewfinder Finale.
+   *   4) The bottom LOAD CODEBASE button disappears once the wipe starts and
+   *      stays hidden after scrolling past the orange section.
    */
   useEffect(() => {
-    let rafId = 0;
-    let lastPct = -1;
     const root = rootRef.current;
     const track = orangeTrackRef.current;
-    if (!root || !track) return;
+    const wipe = document.getElementById("murphy-orange-wipe");
+    const content = document.getElementById("murphy-orange-content");
+    const marquee = document.getElementById("murphy-orange-marquee");
+    const cta = ctaBtnRef.current;
+    if (!root || !track || !wipe || !content) return;
 
-    const curtain = document.getElementById("murphy-orange-curtain");
     const pctEls = Array.from(root.querySelectorAll<HTMLElement>("[data-scroll-pct]"));
+
+    let rafId = 0;
+    let lastPct = -1;
+    let maxScroll = 1;
+    let vh = window.innerHeight;
+    let vw = window.innerWidth;
+    let trackTopDoc = 0;
+    let totalSpan = 1;
+    let sx0 = 0.16;
+    let sy0 = 0.05;
+    let rainActive = false;
+    let ctaHidden = false;
+    let contentEventsOn = false;
+
+    const measure = () => {
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      const rect = track.getBoundingClientRect();
+      trackTopDoc = rect.top + window.scrollY;
+      totalSpan = Math.max(1, rect.height + vh * 0.12);
+      if (cta) {
+        sx0 = Math.max(0.08, cta.offsetWidth / Math.max(1, vw));
+        sy0 = Math.max(0.025, cta.offsetHeight / Math.max(1, vh));
+      }
+    };
+
+    const setRain = (on: boolean) => {
+      if (rainActive === on) return;
+      rainActive = on;
+      content.dataset.active = on ? "1" : "0";
+    };
+
+    const setContentEvents = (on: boolean) => {
+      if (contentEventsOn === on) return;
+      contentEventsOn = on;
+      content.style.pointerEvents = on ? "auto" : "none";
+    };
+
+    const setCtaVisibility = (hidden: boolean, opacity: number) => {
+      if (cta && ctaHidden !== hidden) {
+        ctaHidden = hidden;
+        cta.style.pointerEvents = hidden ? "none" : "auto";
+        cta.tabIndex = hidden ? -1 : 0;
+        cta.setAttribute("aria-hidden", hidden ? "true" : "false");
+      }
+      if (cta) {
+        cta.style.opacity = opacity.toFixed(3);
+        cta.style.transform = hidden
+          ? "translate3d(0, 120%, 0)"
+          : "translate3d(0, 0, 0)";
+      }
+    };
 
     const update = () => {
       rafId = 0;
-      const doc = document.documentElement;
-      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-      const pct = Math.max(0, Math.min(100, Math.round((window.scrollY / maxScroll) * 100)));
+      const sy = window.scrollY;
+
+      const pct = Math.max(0, Math.min(100, Math.round((sy / maxScroll) * 100)));
       if (pct !== lastPct) {
         lastPct = pct;
         const padded = `${String(pct).padStart(3, "0")}%`;
-        if (hudPctRef.current) {
-          hudPctRef.current.textContent = padded;
-        }
-        for (const el of pctEls) {
-          el.textContent = padded;
-        }
+        if (hudPctRef.current) hudPctRef.current.textContent = padded;
+        for (const el of pctEls) el.textContent = padded;
       }
 
-      const rect = track.getBoundingClientRect();
-      const vh = window.innerHeight;
-      // Normalized progress across the orange scroll section:
-      //   p = 0.00 -> orange track top touches bottom of viewport
-      //   p = 0.35 -> trapezoid finishes expanding to 100% fullscreen
-      //   p = 0.72 -> begins sliding cleanly up off the screen
-      //   p = 1.00 -> completely exited above viewport, revealing Viewfinder Finale
-      const totalSpan = Math.max(1, rect.height + vh * 0.15);
-      const p = Math.max(0, Math.min(1, (vh - rect.top) / totalSpan));
+      // Track normalized progress across the orange scroll section:
+      //   0.00 -> track top hits viewport bottom
+      //   0.34 -> trapezoid finishes expanding into full-screen orange
+      //   0.72 -> begins sliding cleanly up off the screen
+      //   1.00 -> fully exited above viewport
+      const p = (sy + vh - trackTopDoc) / totalSpan;
 
-      if (p <= 0.005 || p >= 0.995) {
-        if (curtain && curtain.dataset.active !== "0") {
-          curtain.dataset.active = "0";
-        }
-        root.style.setProperty("--oc-opacity", "0");
-        root.style.setProperty("--oc-events", "none");
-        root.style.setProperty("--oc-exit-y", "0%");
-        root.style.setProperty(
-          "--oc-clip",
-          "polygon(44% 94%, 56% 94%, 58% 100%, 42% 100%)",
-        );
+      if (p <= 0.002) {
+        // Above the orange section: button visible, orange layers dormant
+        wipe.style.opacity = "0";
+        wipe.style.transform = `translate3d(0, 0, 0) scale(${sx0.toFixed(4)}, ${sy0.toFixed(4)})`;
+        content.style.opacity = "0";
+        content.style.transform = "translate3d(0, 0, 0)";
+        setContentEvents(false);
+        setRain(false);
+        setCtaVisibility(false, 1);
         return;
       }
 
-      if (curtain && curtain.dataset.active !== "1") {
-        curtain.dataset.active = "1";
+      if (p >= 0.998) {
+        // Scrolled past the orange section: everything hidden INCLUDING Load Codebase button
+        wipe.style.opacity = "0";
+        content.style.opacity = "0";
+        setContentEvents(false);
+        setRain(false);
+        setCtaVisibility(true, 0);
+        return;
       }
-      root.style.setProperty("--oc-opacity", "1");
-      root.style.setProperty("--oc-events", p > 0.28 && p < 0.78 ? "auto" : "none");
 
-      if (p <= 0.35) {
-        const e = easeInOutCubic(p / 0.35);
-        // Bottom-center trapezoid grows seamlessly upward & outward into 100% viewport
-        const topLeftX = 43.5 * (1 - e);
-        const topRightX = 56.5 + 43.5 * e;
-        const botLeftX = 41.5 * (1 - e);
-        const botRightX = 58.5 + 41.5 * e;
-        const topY = 93.5 * (1 - e);
-        root.style.setProperty(
-          "--oc-clip",
-          `polygon(${topLeftX.toFixed(2)}% ${topY.toFixed(2)}%, ${topRightX.toFixed(2)}% ${topY.toFixed(2)}%, ${botRightX.toFixed(2)}% 100%, ${botLeftX.toFixed(2)}% 100%)`,
-        );
-        root.style.setProperty("--oc-exit-y", "0%");
-      } else if (p <= 0.72) {
-        root.style.setProperty(
-          "--oc-clip",
-          "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)",
-        );
-        root.style.setProperty("--oc-exit-y", "0%");
+      // Fade out & hide LOAD CODEBASE button immediately as it turns into the orange wipe
+      if (p < 0.06) {
+        const fade = 1 - p / 0.06;
+        setCtaVisibility(false, Math.max(0, fade));
       } else {
-        const e = easeInOutCubic((p - 0.72) / 0.28);
-        root.style.setProperty(
-          "--oc-clip",
-          "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)",
-        );
-        root.style.setProperty("--oc-exit-y", `${(-e * 100).toFixed(2)}%`);
+        setCtaVisibility(true, 0);
       }
 
-      root.style.setProperty("--oc-marquee-x", `${((p - 0.5) * -320).toFixed(1)}px`);
+      // Rain starts just before content fades in so glyphs are already moving
+      setRain(p >= 0.24 && p < 0.98);
+      setContentEvents(p >= 0.34 && p <= 0.78);
+
+      if (p <= 0.30) {
+        // Phase 1: trapezoid scales up smoothly from exact button box to full viewport
+        // 1.30× X ensures the 10% top inset spans -2vw..102vw with zero edge gap
+        const e = easeInOutCubic(Math.min(1, p / 0.30));
+        const sx = sx0 + (1.3 - sx0) * e;
+        const syScale = sy0 + (1.02 - sy0) * e;
+        wipe.style.opacity = "1";
+        wipe.style.transform = `translate3d(0, 0, 0) scale(${sx.toFixed(4)}, ${syScale.toFixed(4)})`;
+
+        // Keep content completely invisible until trapezoid fills the entire screen
+        content.style.opacity = "0";
+        content.style.transform = "translate3d(0, 0, 0)";
+      } else if (p <= 0.42) {
+        // Phase 1b: fade in Matrix rain, marquee & CLI terminal cleanly on full orange
+        wipe.style.opacity = "1";
+        wipe.style.transform = "translate3d(0, 0, 0) scale(1.3, 1.02)";
+        const contentAlpha = easeInOutCubic(Math.min(1, (p - 0.30) / 0.12));
+        content.style.opacity = contentAlpha.toFixed(3);
+        content.style.transform = "translate3d(0, 0, 0)";
+      } else if (p <= 0.72) {
+        // Phase 2: hold full-bleed orange with Matrix rain & CLI transcript
+        wipe.style.opacity = "1";
+        wipe.style.transform = "translate3d(0, 0, 0) scale(1.3, 1.02)";
+        content.style.opacity = "1";
+        content.style.transform = "translate3d(0, 0, 0)";
+      } else {
+        // Phase 3: slide cleanly straight up revealing Section 4 Viewfinder Finale
+        const e = easeInOutCubic(Math.min(1, (p - 0.72) / 0.28));
+        const exitPct = (-e * 100).toFixed(2);
+        wipe.style.opacity = "1";
+        wipe.style.transform = `translate3d(0, ${exitPct}%, 0) scale(1.3, 1.02)`;
+        content.style.opacity = "1";
+        content.style.transform = `translate3d(0, ${exitPct}%, 0)`;
+      }
+
+      if (marquee) {
+        marquee.style.transform = `translate3d(${((p - 0.5) * -320).toFixed(1)}px, 0, 0)`;
+      }
     };
 
     const onScroll = () => {
       if (!rafId) rafId = window.requestAnimationFrame(update);
     };
 
+    const onResize = () => {
+      measure();
+      update();
+    };
+
+    const ro = new ResizeObserver(onResize);
+    ro.observe(root);
+
+    measure();
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
+      ro.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -241,6 +324,7 @@ function HomePage() {
         </div>
 
         <button
+          ref={ctaBtnRef}
           type="button"
           className="hw-trapezoid-cta"
           onClick={() => scrollToUploader()}

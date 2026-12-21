@@ -1,32 +1,45 @@
-/* Scroll track providing generous smooth travel for the trapezoid → fullscreen wipe */
+/* Scroll track providing smooth travel for the trapezoid → fullscreen wipe */
 .oc-scroll-track {
   position: relative;
-  height: 195vh;
+  height: 190vh;
   z-index: 10;
   pointer-events: none;
 }
 
-/* Full-viewport orange curtain driven purely by CSS vars (zero React rerenders!) */
-.oc-curtain {
+/* Pure GPU-composited solid orange trapezoid layer.
+   Static clip-path is rasterized once; ONLY transform & opacity animate! */
+.oc-wipe-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  background: #e8561e;
+  clip-path: polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%);
+  transform-origin: 50% 100%;
+  transform: translate3d(0, 0, 0) scale(0.15, 0.04);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  contain: strict;
+}
+
+/* Content layer sitting unclipped above the orange wipe */
+.oc-content {
   position: fixed;
   inset: 0;
   z-index: 22;
-  padding: 28px clamp(20px, 4vw, 56px) 78px;
+  padding: 28px clamp(20px, 4vw, 56px) 58px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 20px;
   overflow: hidden;
-  background: #e8561e;
+  background: transparent;
   color: #171a16;
-  clip-path: var(
-    --oc-clip,
-    polygon(44% 100%, 56% 100%, 56% 100%, 44% 100%)
-  );
-  transform: translate3d(0, var(--oc-exit-y, 0%), 0);
-  opacity: var(--oc-opacity, 0);
-  pointer-events: var(--oc-events, none);
-  will-change: clip-path, transform, opacity;
+  transform: translate3d(0, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  contain: layout paint style;
 }
 
 .oc-rain-canvas {
@@ -36,17 +49,6 @@
   height: 100%;
   pointer-events: none;
   z-index: 1;
-}
-
-.oc-grain {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  opacity: 0.12;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='o'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23o)' opacity='0.85'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
 }
 
 /* Kinetic oversized black display marquee */
@@ -71,7 +73,7 @@
   letter-spacing: -0.025em;
   line-height: 0.88;
   color: #171a16;
-  transform: translate3d(var(--oc-marquee-x, 0px), 0, 0);
+  transform: translate3d(0, 0, 0);
   will-change: transform;
 }
 

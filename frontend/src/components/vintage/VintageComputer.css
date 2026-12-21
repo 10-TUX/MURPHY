@@ -1177,7 +1177,9 @@
   background: var(--orange);
   border: none;
   clip-path: polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%);
+  transform-origin: 50% 100%;
   cursor: pointer;
+  will-change: transform, opacity;
   transition: background 140ms ease, padding 140ms ease;
 }
 
