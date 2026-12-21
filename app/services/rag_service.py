@@ -16,6 +16,55 @@ from app.services.prompt_service import PromptService
 from app.services.vector_store_service import VectorStoreService
 
 
+_BROAD_QUERY_PHRASES: tuple[str, ...] = (
+    "how it works",
+    "how this works",
+    "how does this",
+    "how does it work",
+    "how does the repo",
+    "how does this repo",
+    "how does the project",
+    "how does this project",
+    "how does the codebase",
+    "how does this codebase",
+    "in steps",
+    "step by step",
+    "step-by-step",
+    "walk me through",
+    "walkthrough",
+    "overview",
+    "architecture",
+    "end to end",
+    "end-to-end",
+    "whole repo",
+    "entire repo",
+    "whole project",
+    "entire project",
+    "whole codebase",
+    "entire codebase",
+    "project structure",
+    "repo structure",
+    "folder structure",
+    "big picture",
+    "workflow",
+    "data flow",
+    "execution flow",
+    "explain the repo",
+    "explain this repo",
+    "explain the project",
+    "explain this project",
+    "explain the codebase",
+    "explain this codebase",
+    "summarize the repo",
+    "summarize this repo",
+    "summarize the project",
+    "summarize this project",
+    "what does this repo",
+    "what does this project",
+    "what does this codebase",
+)
+
+
 @dataclass
 class RAGResult:
     """Result returned by the RAG pipeline."""
@@ -32,7 +81,11 @@ class RAGService:
         vector_store: VectorStoreService,
         llm: BaseChatModel | None = None,
         retriever: Runnable | None = None,
-        top_k: int = 4,
+        top_k: int = 8,
+        broad_top_k: int | None = None,
+        search_type: str = "similarity",
+        repository_overview: str = "",
+        entrypoint_docs: list[Document] | None = None,
     ) -> None:
         """Initialize the RAG service."""
 
@@ -41,10 +94,26 @@ class RAGService:
 
         if top_k <= 0:
             raise ValueError("Top_k must be greater than 0.")
+        if broad_top_k is not None and broad_top_k <= 0:
+            raise ValueError("broad_top_k must be greater than 0.")
 
-        self.retriever = (
-            retriever if retriever is not None else vector_store.get_retriever(k=top_k)
-        )
+        self.top_k = top_k
+        self.broad_top_k = broad_top_k if broad_top_k is not None else max(top_k, 14)
+        self.search_type = search_type
+        self.repository_overview = repository_overview.strip()
+        self.entrypoint_docs = list(entrypoint_docs) if entrypoint_docs else []
+        self._custom_retriever = retriever is not None
+        self._broad_retriever: Runnable | None = None
+
+        if retriever is not None:
+            self.retriever = retriever
+        elif search_type == "similarity":
+            self.retriever = vector_store.get_retriever(k=top_k)
+        else:
+            self.retriever = vector_store.get_retriever(
+                k=top_k,
+                search_type=search_type,
+            )
 
         self.prompt = PromptService.get_rag_prompt()
         self.chat_history: list[HumanMessage | AIMessage] = []
@@ -59,6 +128,36 @@ class RAGService:
             | self.llm
             | StrOutputParser()
         )
+
+    @staticmethod
+    def is_broad_query(question: str) -> bool:
+        """Return True when the user asks a whole-repository or step-by-step flow question."""
+        normalized = " ".join(question.lower().split())
+        if not normalized:
+            return False
+        return any(phrase in normalized for phrase in _BROAD_QUERY_PHRASES)
+
+    @staticmethod
+    def _doc_key(doc: Document) -> tuple[str | None, int | None, int | None, str]:
+        meta = doc.metadata or {}
+        return (
+            meta.get("source"),
+            meta.get("start_line"),
+            meta.get("end_line"),
+            doc.page_content[:80],
+        )
+
+    @classmethod
+    def _dedupe_docs(cls, docs: list[Document]) -> list[Document]:
+        seen: set[tuple[str | None, int | None, int | None, str]] = set()
+        unique: list[Document] = []
+        for doc in docs:
+            key = cls._doc_key(doc)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(doc)
+        return unique
 
     @staticmethod
     def _format_docs(docs: list[Document]) -> str:
@@ -81,13 +180,48 @@ class RAGService:
 
         return "\n\n".join(formatted)
 
+    def _build_context(self, docs: list[Document]) -> str:
+        """Combine optional repository architecture overview with retrieved code chunks."""
+        chunks_text = self._format_docs(docs)
+        if not self.repository_overview:
+            return chunks_text
+        if not chunks_text:
+            return f"[REPOSITORY OVERVIEW & ARCHITECTURE MAP]\n{self.repository_overview}"
+        return (
+            "[REPOSITORY OVERVIEW & ARCHITECTURE MAP]\n"
+            f"{self.repository_overview}\n\n"
+            "[RETRIEVED CODE CHUNKS]\n"
+            f"{chunks_text}"
+        )
+
+    def _get_broad_retriever(self) -> Runnable:
+        if self._broad_retriever is None:
+            try:
+                self._broad_retriever = self.vector_store.get_retriever(
+                    k=self.broad_top_k,
+                    search_type="mmr",
+                )
+            except Exception:
+                self._broad_retriever = self.retriever
+        return self._broad_retriever
+
     def retrieve(self, question: str) -> list[Document]:
-        """Retrieve relevant documents for a question."""
+        """Retrieve relevant documents, expanding with diverse MMR + entrypoints for broad queries."""
 
         if not question.strip():
             return []
 
-        return self.retriever.invoke(question)
+        broad = self.is_broad_query(question)
+
+        if not self._custom_retriever and broad and self.broad_top_k > self.top_k:
+            retrieved = self._get_broad_retriever().invoke(question)
+        else:
+            retrieved = self.retriever.invoke(question)
+
+        if broad and self.entrypoint_docs:
+            return self._dedupe_docs([*self.entrypoint_docs, *retrieved])
+
+        return retrieved
 
     def invoke(self, question: str):
         """Run the complete RAG pipeline and update conversation history."""
@@ -96,7 +230,7 @@ class RAGService:
             raise ValueError("Question cannot be empty.")
 
         documents = self.retrieve(question)
-        context = self._format_docs(documents)
+        context = self._build_context(documents)
         response = self.chain.invoke(
             {
                 "question": question,
@@ -114,7 +248,7 @@ class RAGService:
             raise ValueError("Question cannot be empty.")
 
         documents = self.retrieve(question)
-        context = self._format_docs(documents)
+        context = self._build_context(documents)
         yield ("sources", documents)
 
         chunks: list[str] = []

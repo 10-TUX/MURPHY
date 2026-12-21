@@ -382,3 +382,85 @@ def test_invoke_returns_retrieved_documents():
     assert result.answer == "Hello explanation"
     assert result.documents == documents
     retriever.invoke.assert_called_once_with("What does hello do?")
+
+
+def test_is_broad_query_detects_overview_and_step_questions():
+    assert RAGService.is_broad_query("How does this repository work? Tell me in steps")
+    assert RAGService.is_broad_query("Give me an architecture overview")
+    assert RAGService.is_broad_query("Walk me through the workflow end to end")
+    assert not RAGService.is_broad_query("What does calculate_total do?")
+    assert not RAGService.is_broad_query("Where is SessionService defined?")
+    assert not RAGService.is_broad_query("")
+
+
+def test_broad_query_uses_expanded_mmr_retriever_and_entrypoints():
+    normal_doc = Document(
+        page_content="def helper(): pass",
+        metadata={"source": "utils.py", "start_line": 1, "end_line": 1},
+    )
+    entrypoint_doc = Document(
+        page_content="# Demo Repo\nEntry point.",
+        metadata={"source": "README.md", "start_line": 1, "end_line": 2},
+    )
+
+    focused_retriever = MagicMock()
+    focused_retriever.invoke.return_value = [normal_doc]
+
+    broad_retriever = MagicMock()
+    broad_retriever.invoke.return_value = [normal_doc, entrypoint_doc]
+
+    vector_store = MagicMock()
+    vector_store.get_retriever.side_effect = [focused_retriever, broad_retriever]
+
+    llm = FakeMessagesListChatModel(
+        responses=[AIMessage(content="Step 1: Start in README.md.")]
+    )
+
+    rag = RAGService(
+        vector_store=vector_store,
+        llm=llm,
+        top_k=8,
+        broad_top_k=14,
+        search_type="mmr",
+        repository_overview="Repository: demo\nFile tree:\n- README.md\n- utils.py",
+        entrypoint_docs=[entrypoint_doc],
+    )
+
+    result = rag.invoke("How does this repo work step by step?")
+
+    assert result.answer == "Step 1: Start in README.md."
+    assert result.documents[0].metadata["source"] == "README.md"
+    # Deduplicated: entrypoint_doc + normal_doc (not 3 copies)
+    assert len(result.documents) == 2
+    assert vector_store.get_retriever.call_count == 2
+    vector_store.get_retriever.assert_any_call(k=8, search_type="mmr")
+    vector_store.get_retriever.assert_any_call(k=14, search_type="mmr")
+
+
+def test_build_context_prepends_repository_overview():
+    doc = Document(
+        page_content="def start(): pass",
+        metadata={"source": "main.py", "start_line": 1, "end_line": 1},
+    )
+    rag = RAGService(
+        vector_store=MagicMock(),
+        llm=FakeMessagesListChatModel(responses=[AIMessage(content="ok")]),
+        retriever=FakeRetriever(documents=[doc]),
+        repository_overview="Repository: sample\nSupported files: 2",
+    )
+
+    context = rag._build_context([doc])
+
+    assert "[REPOSITORY OVERVIEW & ARCHITECTURE MAP]" in context
+    assert "Repository: sample" in context
+    assert "[RETRIEVED CODE CHUNKS]" in context
+    assert "[main.py:1-1]" in context
+
+
+def test_rag_service_rejects_invalid_broad_top_k():
+    with pytest.raises(ValueError, match="broad_top_k must be greater than 0"):
+        RAGService(
+            vector_store=MagicMock(),
+            llm=FakeMessagesListChatModel(responses=[AIMessage(content="ok")]),
+            broad_top_k=0,
+        )

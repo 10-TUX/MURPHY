@@ -6,11 +6,13 @@ Coordinates repository parsing, vector indexing, and RAG creation.
 from pathlib import Path
 import tokenize
 
+from app.core.config import get_settings
 from app.models.parsed_file import ParsedFile
 from app.parsers.generic_parser import GenericParser
 from app.parsers.python_parser import PythonParser
 from app.services.indexing_service import IndexingService
 from app.services.rag_service import RAGService
+from app.services.repository_overview_service import build_repository_overview
 from app.services.repository_service import (
     discover_files,
     read_file_content,
@@ -119,22 +121,42 @@ class RepositoryIndexingService:
         if persist_dir is not None:
             vector_store_service.save(persist_dir)
 
+        settings = get_settings()
+        overview_text, entrypoint_docs = build_repository_overview(repository_path)
+
         return RAGService(
             vector_store=vector_store_service,
             llm=llm if llm is not None else self.llm,
+            top_k=settings.rag_top_k,
+            broad_top_k=settings.rag_broad_top_k,
+            search_type="mmr",
+            repository_overview=overview_text,
+            entrypoint_docs=entrypoint_docs,
         )
 
     def load_rag_service(
         self,
         persist_dir: str | Path,
         llm: object | None = None,
+        repository_path: str | Path | None = None,
     ) -> RAGService:
         """Load a previously persisted FAISS index and build a RAG service."""
 
         vector_store_service = self.indexing_service.vector_store_service
         vector_store_service.load(persist_dir)
 
+        settings = get_settings()
+        overview_text = ""
+        entrypoint_docs = []
+        if repository_path is not None:
+            overview_text, entrypoint_docs = build_repository_overview(repository_path)
+
         return RAGService(
             vector_store=vector_store_service,
             llm=llm if llm is not None else self.llm,
+            top_k=settings.rag_top_k,
+            broad_top_k=settings.rag_broad_top_k,
+            search_type="mmr",
+            repository_overview=overview_text,
+            entrypoint_docs=entrypoint_docs,
         )

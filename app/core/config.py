@@ -65,6 +65,17 @@ class Settings(BaseSettings):
         description="Fallback Huggingface embedding model name",
     )
 
+    # ── RAG Retrieval ───────────────────────────────────
+    rag_top_k: int = Field(
+        default=8,
+        description="Default number of chunks retrieved for focused queries",
+    )
+
+    rag_broad_top_k: int = Field(
+        default=14,
+        description="Number of chunks retrieved for broad overview / how-it-works queries",
+    )
+
     # ── FAISS / Vector Store ────────────────────────────
     vectorstore_path: str = Field(default="./vectorstore")
 

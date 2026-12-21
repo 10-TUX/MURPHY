@@ -57,6 +57,7 @@ class VectorStoreService:
         self,
         k: int = 4,
         search_type: str = "similarity",
+        fetch_k: int | None = None,
     ) -> BaseRetriever:
         """Return a LangChain retriever from backed by the FAISS vector store."""
         if self.vectorstore is None:
@@ -73,8 +74,13 @@ class VectorStoreService:
                 f"Unsupported search type: {search_type}."
                 f"Must be one of {sorted(supported_search_types)}"
             )
+        search_kwargs: dict[str, int] = {"k": k}
+        if search_type == "mmr":
+            resolved_fetch_k = fetch_k if fetch_k is not None else max(k * 3, 24)
+            search_kwargs["fetch_k"] = max(k, resolved_fetch_k)
         return self.vectorstore.as_retriever(
-            search_type=search_type, search_kwargs={"k": k}
+            search_type=search_type,
+            search_kwargs=search_kwargs,
         )
 
     def save(
