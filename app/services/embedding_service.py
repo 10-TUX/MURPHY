@@ -16,17 +16,26 @@ from sentence_transformers import SentenceTransformer
 from app.core.config import get_settings
 
 
+_HF_MODEL_CACHE: dict[str, SentenceTransformer] = {}
+
+
 class HuggingFaceEmbeddings(Embeddings):
     """Langchain-compatible wrapper around SentenceTransformer."""
 
     def __init__(self, model_name: str) -> None:
         self.model_name = model_name
-        self.model = SentenceTransformer(model_name)
+        cached = _HF_MODEL_CACHE.get(model_name)
+        if cached is None:
+            cached = SentenceTransformer(model_name)
+            _HF_MODEL_CACHE[model_name] = cached
+        self.model = cached
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
         """Generate embeddings for multiple documents."""
         embeddings = self.model.encode(
             texts,
+            batch_size=64,
+            show_progress_bar=False,
             convert_to_numpy=True,
             normalize_embeddings=True,
         )

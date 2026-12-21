@@ -1,3 +1,5 @@
+import asyncio
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -49,7 +51,10 @@ async def load_demo_repo() -> RepositoryUploadResponse:
     session_id = str(uuid4())
     indexing_service = RepositoryIndexingService()
     try:
-        rag_service = indexing_service.build_rag_service(demo_path)
+        rag_service = await asyncio.to_thread(
+            indexing_service.build_rag_service,
+            demo_path,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -126,14 +131,21 @@ async def upload_repo(
         workspace = TemporaryDirectory(prefix="murphy_gh_")
         try:
             clone_path = Path(workspace.name) / repo_name
+            git_env = {
+                **os.environ,
+                "GIT_TERMINAL_PROMPT": "0",
+                "GCM_INTERACTIVE": "never",
+            }
             try:
-                proc = subprocess.run(
+                proc = await asyncio.to_thread(
+                    subprocess.run,
                     ["git", "clone", "--depth", "1", "--", normalized_url, str(clone_path)],
                     shell=False,
                     capture_output=True,
                     text=True,
                     timeout=90,
                     check=False,
+                    env=git_env,
                 )
             except subprocess.TimeoutExpired as exc:
                 raise HTTPException(
@@ -148,9 +160,12 @@ async def upload_repo(
                     detail=f"Failed to clone GitHub repository: {reason[:240]}",
                 )
 
-            file_metadata = collect_file_metadata(clone_path)
+            file_metadata = await asyncio.to_thread(collect_file_metadata, clone_path)
             try:
-                rag_service = indexing_service.build_rag_service(clone_path)
+                rag_service = await asyncio.to_thread(
+                    indexing_service.build_rag_service,
+                    clone_path,
+                )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -194,9 +209,12 @@ async def upload_repo(
                 detail=f"Repository path {repository_path} is not a directory.",
             )
 
-        file_metadata = collect_file_metadata(path)
+        file_metadata = await asyncio.to_thread(collect_file_metadata, path)
         try:
-            rag_service = indexing_service.build_rag_service(path)
+            rag_service = await asyncio.to_thread(
+                indexing_service.build_rag_service,
+                path,
+            )
         except ValueError as exc:
             raise HTTPException(
                 status_code=400,
@@ -266,10 +284,13 @@ async def upload_repo(
                 ) from exc
 
             # collect file metadata (discovers supported files once)
-            file_metadata = collect_file_metadata(repository_path)
+            file_metadata = await asyncio.to_thread(collect_file_metadata, repository_path)
 
             try:
-                rag_service = indexing_service.build_rag_service(repository_path)
+                rag_service = await asyncio.to_thread(
+                    indexing_service.build_rag_service,
+                    repository_path,
+                )
             except ValueError as exc:
                 raise HTTPException(
                     status_code=400,

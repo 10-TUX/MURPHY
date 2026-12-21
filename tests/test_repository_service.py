@@ -239,3 +239,20 @@ def test_supported_extensions_covers_language_detector():
     assert missing == set()
     assert {".v", ".sv"}.issubset(SUPPORTED_EXTENSIONS)
 
+
+def test_discover_files_skips_lockfiles_minified_and_oversized(tmp_path: Path):
+    """Generated lockfiles, minified bundles, and huge vendored files should be skipped."""
+    from app.services.repository_service import MAX_FILE_SIZE_BYTES
+
+    (tmp_path / "main.c").write_text("int main() { return 0; }", encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "bundle.min.js").write_text("function a(){}", encoding="utf-8")
+    (tmp_path / "sqlite3.c").write_text("x" * (MAX_FILE_SIZE_BYTES + 10), encoding="utf-8")
+
+    filenames = {file.name for file in discover_files(tmp_path)}
+
+    assert "main.c" in filenames
+    assert "package-lock.json" not in filenames
+    assert "bundle.min.js" not in filenames
+    assert "sqlite3.c" not in filenames
+

@@ -41,6 +41,26 @@ SUPPORTED_EXTENSIONS = {
     ".txt",
 }
 
+# Skip generated/lock/minified files and huge vendored amalgamations (e.g. sqlite3.c)
+MAX_FILE_SIZE_BYTES = 512 * 1024  # 512 KB
+
+IGNORED_FILENAMES = {
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "poetry.lock",
+    "composer.lock",
+    "cargo.lock",
+}
+
+IGNORED_SUFFIXES = (
+    ".min.js",
+    ".min.css",
+    ".bundle.js",
+    ".chunk.js",
+    ".map",
+)
+
 
 # ── Main repository service ─────────────────────────────
 
@@ -113,8 +133,16 @@ def discover_files(repository_path: str | Path) -> list[Path]:
         dirnames[:] = [d for d in dirnames if d not in ignored_directories]
         root_path = Path(root)
         for filename in filenames:
+            lower_name = filename.lower()
+            if lower_name in IGNORED_FILENAMES or lower_name.endswith(IGNORED_SUFFIXES):
+                continue
             path = root_path / filename
             if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                continue
+            try:
+                if path.stat().st_size > MAX_FILE_SIZE_BYTES:
+                    continue
+            except OSError:
                 continue
             discovered_files.append(path)
     return discovered_files

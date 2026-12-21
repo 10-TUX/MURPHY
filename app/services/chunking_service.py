@@ -73,23 +73,28 @@ class ChunkingService:
 
         documents = []
         search_start = 0
+        cursor_pos = 0
+        cursor_line = 1
+        content = parsed_file.content
 
         for chunk in chunks:
-            # Finf the chunks position in the original file.
-
-            start_position = parsed_file.content.find(chunk, search_start)
+            # Find the chunk's position in the original file.
+            start_position = content.find(chunk, search_start)
             if start_position == -1:
                 start_position = search_start
             end_position = start_position + len(chunk)
 
-            start_line = self._get_line_number(
-                parsed_file.content,
-                start_position,
-            )
-            end_line = self._get_line_number(
-                parsed_file.content,
-                max(start_position, end_position - 1),
-            )
+            # Incremental newline count keeps chunking O(N) on large files.
+            if start_position >= cursor_pos:
+                start_line = cursor_line + content.count("\n", cursor_pos, start_position)
+            else:
+                start_line = self._get_line_number(content, start_position)
+
+            end_char = max(start_position, end_position - 1)
+            end_line = start_line + content.count("\n", start_position, end_char)
+
+            cursor_pos = end_char
+            cursor_line = end_line
 
             documents.append(
                 Document(
