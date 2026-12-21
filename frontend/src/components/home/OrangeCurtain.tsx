@@ -1,34 +1,13 @@
-import { useMemo } from "react";
+import { useEffect, useRef } from "react";
 import "./OrangeCurtain.css";
 
 interface OrangeCurtainProps {
-  /** Scroll progress in [0, 1] driving the upward orange curtain wipe & internal parallax */
-  progress: number;
   onTryDemo: () => void;
   onSelectMode: (mode: "zip" | "local" | "github") => void;
   isBusy?: boolean;
 }
 
-const CODE_COLUMNS = [
-  "def parse_repo()",
-  "AST::FunctionDef",
-  "FAISS.similarity",
-  "0x4D 0x55 0x52",
-  "chunk_overlap=200",
-  "yield sse_token",
-  "from langchain",
-  "embed_documents()",
-  "git clone --depth",
-  "line_span: 14-42",
-  "POST /api/query",
-  "HTTP 200 STREAM",
-  "router.include()",
-  "vector_store.save",
-  "config.Settings",
-  "01001101 01010101",
-  "cite: [src:L1-L8]",
-  "barycenter_sort()",
-];
+const MATRIX_GLYPHS = "01{}[]()<>=+-*/;:_#$@defASTragLLM";
 
 const TERMINAL_LINES = [
   { prompt: "$", text: "murphy ingest ./my-repo --parse ast" },
@@ -47,77 +26,155 @@ const STATS = [
   { value: "2x PNG", label: "FLOW EXPORTS" },
 ];
 
+/**
+ * Full-bleed falling Matrix digital code rain rendered on a single GPU-friendly
+ * 2D canvas in crisp dark charcoal ink (#171a16) behind the orange section UI.
+ */
+function MatrixRainCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    const fontSize = 16;
+    const colSpacing = 22;
+    let width = 0;
+    let height = 0;
+    let drops: number[] = [];
+    let speeds: number[] = [];
+    let frameId = 0;
+    let isRunning = false;
+
+    const curtainEl = canvas.parentElement;
+
+    const resize = () => {
+      width = curtainEl?.clientWidth || window.innerWidth;
+      height = curtainEl?.clientHeight || window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.font = `700 ${fontSize}px "Courier New", monospace`;
+      ctx.textBaseline = "top";
+
+      const cols = Math.ceil(width / colSpacing);
+      drops = Array.from(
+        { length: cols },
+        () => Math.random() * -(height / fontSize) * 1.4,
+      );
+      speeds = Array.from(
+        { length: cols },
+        () => 0.35 + Math.random() * 0.65,
+      );
+    };
+
+    const drawFrame = () => {
+      // Soft orange veil creates smooth falling trail fade
+      ctx.fillStyle = "rgba(232, 86, 30, 0.14)";
+      ctx.fillRect(0, 0, width, height);
+
+      for (let i = 0; i < drops.length; i++) {
+        const y = drops[i] * fontSize;
+        if (y > -fontSize && y < height + fontSize) {
+          const ch =
+            MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+          const x = i * colSpacing;
+          // Bright crisp lead glyph
+          ctx.fillStyle = "rgba(23, 26, 22, 0.56)";
+          ctx.fillText(ch, x, y);
+          // Slight secondary glyph for depth
+          if (Math.random() > 0.45) {
+            const trailCh =
+              MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+            ctx.fillStyle = "rgba(23, 26, 22, 0.24)";
+            ctx.fillText(trailCh, x, y - fontSize);
+          }
+        }
+        drops[i] += speeds[i];
+        if (drops[i] * fontSize > height + 40 && Math.random() > 0.96) {
+          drops[i] = -Math.random() * 14;
+          speeds[i] = 0.35 + Math.random() * 0.65;
+        }
+      }
+
+      if (isRunning && !prefersReduced) {
+        frameId = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    const syncActive = () => {
+      const active = curtainEl?.dataset.active !== "0";
+      if (active && !isRunning) {
+        isRunning = true;
+        drawFrame();
+      } else if (!active && isRunning) {
+        isRunning = false;
+        window.cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+    };
+
+    resize();
+    // Seed one static frame so the curtain never flashes empty on entry
+    drawFrame();
+    syncActive();
+
+    const observer = curtainEl
+      ? new MutationObserver(syncActive)
+      : null;
+    if (observer && curtainEl) {
+      observer.observe(curtainEl, {
+        attributes: true,
+        attributeFilter: ["data-active"],
+      });
+    }
+
+    window.addEventListener("resize", resize);
+
+    return () => {
+      isRunning = false;
+      window.cancelAnimationFrame(frameId);
+      window.removeEventListener("resize", resize);
+      observer?.disconnect();
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="oc-rain-canvas" aria-hidden="true" />;
+}
+
 function OrangeCurtain({
-  progress,
   onTryDemo,
   onSelectMode,
   isBusy = false,
 }: OrangeCurtainProps) {
-  // Clamp progress cleanly
-  const p = Math.max(0, Math.min(1, progress));
-  // Rise smoothly from 100% below viewport to 0% full-bleed takeover
-  const translateY = (1 - Math.min(1, p * 1.45)) * 100;
-  const marqueeShift = (p - 0.5) * -280;
-
-  const matrixGrid = useMemo(
-    () =>
-      Array.from({ length: 8 }, (_, colIdx) => ({
-        id: colIdx,
-        tokens: Array.from(
-          { length: 7 },
-          (_, rowIdx) => CODE_COLUMNS[(colIdx * 3 + rowIdx) % CODE_COLUMNS.length],
-        ),
-      })),
-    [],
-  );
-
   return (
     <section
       id="murphy-orange-section"
-      className="oc-wrapper"
+      className="oc-scroll-track"
       aria-label="Capabilities and quick launch"
     >
-      <div
-        className="oc-sticky"
-        style={{
-          transform: `translateY(${translateY.toFixed(2)}%)`,
-        }}
-      >
+      {/* Fixed curtain that expands smoothly out of the bottom orange trapezoid */}
+      <div className="oc-curtain" id="murphy-orange-curtain" data-active="0">
+        <MatrixRainCanvas />
         <div className="oc-grain" aria-hidden="true" />
 
         {/* Giant kinetic black display marquee */}
         <div className="oc-marquee" aria-hidden="true">
-          <div
-            className="oc-marquee-track"
-            style={{ transform: `translateX(${marqueeShift.toFixed(1)}px)` }}
-          >
+          <div className="oc-marquee-track">
             <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
             <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
           </div>
         </div>
 
-        {/* Codebase-themed middle stage: Matrix token columns + Live Terminal + Coiled Data Cable */}
+        {/* Floating terminal transcript + coiled serial data cable over full-bleed Matrix rain */}
         <div className="oc-stage">
-          <div className="oc-matrix-panel" aria-hidden="true">
-            {matrixGrid.map((col) => (
-              <div
-                key={col.id}
-                className="oc-matrix-col"
-                style={{
-                  animationDuration: `${14 + (col.id % 4) * 3.5}s`,
-                  animationDelay: `-${col.id * 1.6}s`,
-                }}
-              >
-                {col.tokens.map((tok, idx) => (
-                  <span key={`${col.id}-${idx}`}>{tok}</span>
-                ))}
-                {col.tokens.map((tok, idx) => (
-                  <span key={`${col.id}-b-${idx}`}>{tok}</span>
-                ))}
-              </div>
-            ))}
-          </div>
-
           <div className="oc-terminal-card">
             <div className="oc-terminal-head">
               <span>&gt; MURPHY_CLI // LIVE_TRANSCRIPT</span>
@@ -137,7 +194,6 @@ function OrangeCurtain({
             </div>
           </div>
 
-          {/* Signature coiled data-cable SVG nodding to the reference's spring connector */}
           <svg
             viewBox="0 0 120 340"
             className="oc-coil-svg"
@@ -155,7 +211,7 @@ function OrangeCurtain({
           </svg>
         </div>
 
-        {/* Crisp bottom stats & action bar */}
+        {/* Crisp bottom proof stats & quick launch CTAs */}
         <div className="oc-bottom">
           <div className="oc-stats">
             {STATS.map((stat) => (

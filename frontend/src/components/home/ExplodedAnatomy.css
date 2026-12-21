@@ -2,6 +2,7 @@
   position: relative;
   z-index: 5;
   padding: 74px clamp(20px, 4vw, 56px) 96px;
+  overflow: hidden;
   background: radial-gradient(
     ellipse at 50% 48%,
     #9ca584 0%,
@@ -11,7 +12,44 @@
   border-top: 1.5px solid rgba(23, 26, 22, 0.28);
 }
 
+/* Giant subtle kinetic typography behind the exploded model */
+.ea-bg-type {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.ea-bg-row {
+  display: flex;
+  width: max-content;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: clamp(110px, 19vw, 260px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 0.86;
+  color: rgba(23, 26, 22, 0.085);
+  animation: eaMarquee 36s linear infinite;
+}
+
+.ea-bg-row.is-reverse {
+  animation-direction: reverse;
+  animation-duration: 42s;
+}
+
+@keyframes eaMarquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
 .ea-header {
+  position: relative;
+  z-index: 2;
   text-align: center;
   margin-bottom: 42px;
 }
@@ -36,6 +74,8 @@
 }
 
 .ea-stage {
+  position: relative;
+  z-index: 2;
   margin: 0 auto;
   width: min(1320px, 100%);
   display: grid;

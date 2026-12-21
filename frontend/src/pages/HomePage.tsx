@@ -10,9 +10,15 @@ import { listSessions, loadDemoRepository } from "../services/api";
 
 const INTRO_STORAGE_KEY = "murphy_intro_seen";
 
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 function HomePage() {
   const navigate = useNavigate();
-  const orangeRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const orangeTrackRef = useRef<HTMLDivElement>(null);
+  const hudPctRef = useRef<HTMLSpanElement>(null);
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     try {
@@ -23,8 +29,6 @@ function HomePage() {
   });
   const [uploadMode, setUploadMode] = useState<"zip" | "local" | "github">("zip");
   const [isBusy, setIsBusy] = useState(false);
-  const [scrollPercent, setScrollPercent] = useState(0);
-  const [orangeProgress, setOrangeProgress] = useState(0);
   const [latestSessionId, setLatestSessionId] = useState<string | null>(null);
   const [sessionCount, setSessionCount] = useState(0);
 
@@ -45,24 +49,99 @@ function HomePage() {
     };
   }, []);
 
+  /**
+   * ZERO React re-renders during scroll!
+   * Updates CSS custom properties and percentage text nodes directly inside
+   * requestAnimationFrame for silky-smooth 60fps choreography:
+   *   1) Orange bottom-center trapezoid morphs/expands to fill the full screen
+   *   2) Holds full-bleed with falling Matrix code rain & CLI transcript
+   *   3) Slides smoothly upward off-screen revealing the Viewfinder Finale
+   */
   useEffect(() => {
     let rafId = 0;
+    let lastPct = -1;
+    const root = rootRef.current;
+    const track = orangeTrackRef.current;
+    if (!root || !track) return;
+
+    const curtain = document.getElementById("murphy-orange-curtain");
+    const pctEls = Array.from(root.querySelectorAll<HTMLElement>("[data-scroll-pct]"));
 
     const update = () => {
       rafId = 0;
       const doc = document.documentElement;
       const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-      const pct = Math.max(0, Math.min(100, (window.scrollY / maxScroll) * 100));
-      setScrollPercent(pct);
-
-      const orangeEl = orangeRef.current;
-      if (orangeEl) {
-        const rect = orangeEl.getBoundingClientRect();
-        const travel = Math.max(1, rect.height - window.innerHeight);
-        // Progress goes 0 as top enters viewport → 1 as sticky finishes
-        const raw = (window.innerHeight - rect.top) / (travel + window.innerHeight * 0.4);
-        setOrangeProgress(Math.max(0, Math.min(1, raw)));
+      const pct = Math.max(0, Math.min(100, Math.round((window.scrollY / maxScroll) * 100)));
+      if (pct !== lastPct) {
+        lastPct = pct;
+        const padded = `${String(pct).padStart(3, "0")}%`;
+        if (hudPctRef.current) {
+          hudPctRef.current.textContent = padded;
+        }
+        for (const el of pctEls) {
+          el.textContent = padded;
+        }
       }
+
+      const rect = track.getBoundingClientRect();
+      const vh = window.innerHeight;
+      // Normalized progress across the orange scroll section:
+      //   p = 0.00 -> orange track top touches bottom of viewport
+      //   p = 0.35 -> trapezoid finishes expanding to 100% fullscreen
+      //   p = 0.72 -> begins sliding cleanly up off the screen
+      //   p = 1.00 -> completely exited above viewport, revealing Viewfinder Finale
+      const totalSpan = Math.max(1, rect.height + vh * 0.15);
+      const p = Math.max(0, Math.min(1, (vh - rect.top) / totalSpan));
+
+      if (p <= 0.005 || p >= 0.995) {
+        if (curtain && curtain.dataset.active !== "0") {
+          curtain.dataset.active = "0";
+        }
+        root.style.setProperty("--oc-opacity", "0");
+        root.style.setProperty("--oc-events", "none");
+        root.style.setProperty("--oc-exit-y", "0%");
+        root.style.setProperty(
+          "--oc-clip",
+          "polygon(44% 94%, 56% 94%, 58% 100%, 42% 100%)",
+        );
+        return;
+      }
+
+      if (curtain && curtain.dataset.active !== "1") {
+        curtain.dataset.active = "1";
+      }
+      root.style.setProperty("--oc-opacity", "1");
+      root.style.setProperty("--oc-events", p > 0.28 && p < 0.78 ? "auto" : "none");
+
+      if (p <= 0.35) {
+        const e = easeInOutCubic(p / 0.35);
+        // Bottom-center trapezoid grows seamlessly upward & outward into 100% viewport
+        const topLeftX = 43.5 * (1 - e);
+        const topRightX = 56.5 + 43.5 * e;
+        const botLeftX = 41.5 * (1 - e);
+        const botRightX = 58.5 + 41.5 * e;
+        const topY = 93.5 * (1 - e);
+        root.style.setProperty(
+          "--oc-clip",
+          `polygon(${topLeftX.toFixed(2)}% ${topY.toFixed(2)}%, ${topRightX.toFixed(2)}% ${topY.toFixed(2)}%, ${botRightX.toFixed(2)}% 100%, ${botLeftX.toFixed(2)}% 100%)`,
+        );
+        root.style.setProperty("--oc-exit-y", "0%");
+      } else if (p <= 0.72) {
+        root.style.setProperty(
+          "--oc-clip",
+          "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)",
+        );
+        root.style.setProperty("--oc-exit-y", "0%");
+      } else {
+        const e = easeInOutCubic((p - 0.72) / 0.28);
+        root.style.setProperty(
+          "--oc-clip",
+          "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)",
+        );
+        root.style.setProperty("--oc-exit-y", `${(-e * 100).toFixed(2)}%`);
+      }
+
+      root.style.setProperty("--oc-marquee-x", `${((p - 0.5) * -320).toFixed(1)}px`);
     };
 
     const onScroll = () => {
@@ -116,7 +195,7 @@ function HomePage() {
   }, [isBusy, navigate, scrollToUploader]);
 
   return (
-    <div className="hp-scroll-root">
+    <div className="hp-scroll-root" ref={rootRef}>
       {/* Section 1: Dead-front CRT workstation hero */}
       <VintageComputer
         onReplayIntro={() => setShowIntro(true)}
@@ -126,22 +205,20 @@ function HomePage() {
         hideFooter
       />
 
-      {/* Section 2: Exploded 4-layer isometric stack anatomy */}
+      {/* Section 2: Exploded 4-layer isometric stack anatomy with giant background type */}
       <ExplodedAnatomy />
 
-      {/* Section 3: Full-bleed safety-orange scroll-up curtain (code/terminal theme) */}
-      <div ref={orangeRef}>
+      {/* Section 3: Scroll track driving trapezoid → full-bleed orange Matrix rain wipe */}
+      <div ref={orangeTrackRef}>
         <OrangeCurtain
-          progress={orangeProgress}
           onTryDemo={() => void handleTryDemo()}
           onSelectMode={scrollToUploader}
           isBusy={isBusy}
         />
       </div>
 
-      {/* Section 4: 4-corner technical viewfinder blueprint finale */}
+      {/* Section 4: Clean 4-corner technical viewfinder finale (no duplicate computer) */}
       <ViewfinderFinale
-        scrollPercent={scrollPercent}
         latestSessionId={latestSessionId}
         onTryDemo={() => void handleTryDemo()}
         onOpenLatest={(sid) =>
@@ -151,7 +228,7 @@ function HomePage() {
         isBusy={isBusy}
       />
 
-      {/* Persistent fixed bottom HUD footer (matches reference video) */}
+      {/* Persistent fixed bottom HUD footer */}
       <footer className="hp-fixed-hud" aria-label="MURPHY system bar">
         <div className="hp-hud-left">
           <span className="hw-badge-solid">XX1</span>
@@ -174,7 +251,7 @@ function HomePage() {
         <div className="hp-hud-right">
           <span>
             {String(sessionCount).padStart(2, "0")} SESSIONS ·{" "}
-            {String(Math.round(scrollPercent)).padStart(3, "0")}%
+            <span ref={hudPctRef}>000%</span>
           </span>
         </div>
       </footer>

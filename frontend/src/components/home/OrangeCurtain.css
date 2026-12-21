@@ -1,15 +1,17 @@
-.oc-wrapper {
+/* Scroll track providing generous smooth travel for the trapezoid → fullscreen wipe */
+.oc-scroll-track {
   position: relative;
-  height: 185vh;
-  z-index: 12;
+  height: 195vh;
+  z-index: 10;
   pointer-events: none;
 }
 
-.oc-sticky {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  padding: 26px clamp(20px, 4vw, 56px) 78px;
+/* Full-viewport orange curtain driven purely by CSS vars (zero React rerenders!) */
+.oc-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  padding: 28px clamp(20px, 4vw, 56px) 78px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -17,15 +19,31 @@
   overflow: hidden;
   background: #e8561e;
   color: #171a16;
-  pointer-events: auto;
-  will-change: transform;
+  clip-path: var(
+    --oc-clip,
+    polygon(44% 100%, 56% 100%, 56% 100%, 44% 100%)
+  );
+  transform: translate3d(0, var(--oc-exit-y, 0%), 0);
+  opacity: var(--oc-opacity, 0);
+  pointer-events: var(--oc-events, none);
+  will-change: clip-path, transform, opacity;
+}
+
+.oc-rain-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .oc-grain {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.16;
+  z-index: 2;
+  opacity: 0.12;
   mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='o'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23o)' opacity='0.85'/%3E%3C/svg%3E");
   background-size: 200px 200px;
@@ -34,12 +52,13 @@
 /* Kinetic oversized black display marquee */
 .oc-marquee {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   margin: 0 -64px;
   overflow: hidden;
   border-top: 2px solid #171a16;
   border-bottom: 2px solid #171a16;
   padding: 6px 0;
+  background: rgba(232, 86, 30, 0.45);
 }
 
 .oc-marquee-track {
@@ -47,85 +66,34 @@
   width: max-content;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: clamp(58px, 11vw, 148px);
+  font-size: clamp(58px, 10.5vw, 140px);
   font-weight: 900;
   letter-spacing: -0.025em;
   line-height: 0.88;
   color: #171a16;
+  transform: translate3d(var(--oc-marquee-x, 0px), 0, 0);
   will-change: transform;
 }
 
-/* Middle codebase-themed stage */
+/* Middle floating terminal card + coiled data cable over Matrix rain */
 .oc-stage {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 1.15fr 1fr auto;
-  align-items: center;
-  gap: clamp(16px, 3vw, 40px);
-}
-
-/* Animated monochrome code/token matrix rain (NO music bars!) */
-.oc-matrix-panel {
-  height: min(100%, 310px);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  overflow: hidden;
-  padding: 12px;
-  border: 2px solid #171a16;
-  border-radius: 6px;
-  background: rgba(23, 26, 22, 0.08);
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black 14%,
-    black 86%,
-    transparent
-  );
-}
-
-.oc-matrix-col {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: #171a16;
-  white-space: nowrap;
-  overflow: hidden;
-  animation: ocMatrixScroll 16s linear infinite;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 5vw, 68px);
 }
 
-.oc-matrix-col:nth-child(even) {
-  opacity: 0.65;
-  animation-direction: reverse;
-}
-
-.oc-matrix-col:nth-child(n + 5) {
-  display: none;
-}
-
-@keyframes ocMatrixScroll {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-50%);
-  }
-}
-
-/* Live CLI transcript card */
 .oc-terminal-card {
-  width: 100%;
+  width: min(100%, 620px);
   border: 2px solid #171a16;
   border-radius: 6px;
-  background: #171a16;
+  background: rgba(23, 26, 22, 0.96);
   color: #e6eed0;
-  box-shadow: -8px 8px 0 rgba(23, 26, 22, 0.3);
+  box-shadow: -10px 10px 0 rgba(23, 26, 22, 0.34);
   overflow: hidden;
 }
 
@@ -133,7 +101,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: 9px 14px;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
@@ -143,18 +111,18 @@
 }
 
 .oc-terminal-body {
-  padding: 14px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .oc-term-line {
   display: flex;
-  gap: 9px;
+  gap: 10px;
 }
 
 .oc-term-prompt {
@@ -177,22 +145,24 @@
 }
 
 .oc-coil-svg {
-  width: 84px;
-  height: min(100%, 290px);
+  width: 88px;
+  height: min(100%, 300px);
   display: block;
+  flex-shrink: 0;
 }
 
-/* Bottom proof stats + action buttons */
+/* Bottom proof stats + CTAs */
 .oc-bottom {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding-top: 14px;
+  padding: 14px 16px;
   border-top: 2px solid #171a16;
+  background: rgba(232, 86, 30, 0.88);
 }
 
 .oc-stats {
@@ -236,7 +206,7 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   color: #171a16;
-  background: transparent;
+  background: rgba(232, 86, 30, 0.65);
   border: 2px solid #171a16;
   border-radius: 3px;
   cursor: pointer;
@@ -263,16 +233,12 @@
   cursor: wait;
 }
 
-@media (max-width: 980px) {
-  .oc-stage {
-    grid-template-columns: 1fr;
-  }
-
-  .oc-matrix-panel {
-    height: 130px;
-  }
-
+@media (max-width: 900px) {
   .oc-coil-svg {
     display: none;
+  }
+
+  .oc-terminal-body {
+    font-size: 10.5px;
   }
 }

@@ -69,6 +69,18 @@ function ExplodedAnatomy() {
       className="ea-section"
       aria-label="MURPHY exploded stack anatomy"
     >
+      {/* Subtle oversized background typography for editorial depth */}
+      <div className="ea-bg-type" aria-hidden="true">
+        <div className="ea-bg-row">
+          <span>ARCHITECTURE · ANATOMY · STACK · </span>
+          <span>ARCHITECTURE · ANATOMY · STACK · </span>
+        </div>
+        <div className="ea-bg-row is-reverse">
+          <span>PARSE · CHUNK · EMBED · STREAM · </span>
+          <span>PARSE · CHUNK · EMBED · STREAM · </span>
+        </div>
+      </div>
+
       <div className="ea-header">
         <span className="ea-kicker">&gt; STACK_ANATOMY // EXPLODED VIEW</span>
         <h2 className="ea-title">FOUR LAYERS. ZERO BLACK BOXES.</h2>
