@@ -1,0 +1,127 @@
+/* =========================================
+   VS CODE-STYLE COLLAPSIBLE FILE TREE
+   Tuned to MURPHY sage-olive hardware theme
+========================================= */
+
+.ft-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 4px 10px;
+}
+
+.ft-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ft-row {
+  position: relative;
+  width: 100%;
+  height: 27px;
+  padding-right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background 110ms ease;
+}
+
+.ft-folder {
+  font-weight: 700;
+}
+
+.ft-file {
+  font-weight: 500;
+}
+
+.ft-row:hover {
+  background: rgba(23, 26, 22, 0.09);
+}
+
+.ft-row.is-active {
+  background: rgba(166, 214, 42, 0.28);
+  border-left-color: var(--orange);
+  font-weight: 700;
+}
+
+.ft-row.is-highlighted {
+  background: rgba(166, 214, 42, 0.52);
+  border-left-color: var(--ink);
+}
+
+/* Subtle VS Code-style vertical indent guides */
+.ft-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ft-guides i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(23, 26, 22, 0.16);
+}
+
+.ft-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+.ft-icon {
+  flex-shrink: 0;
+}
+
+.ft-icon-folder {
+  color: #363d2d;
+}
+
+.ft-icon-code {
+  color: #2f4219;
+}
+
+.ft-icon-data {
+  color: #7c3818;
+}
+
+.ft-icon-doc {
+  color: #464e3e;
+}
+
+.ft-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ft-meta {
+  margin-left: auto;
+  padding-left: 6px;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  opacity: 0.72;
+}
+
+.ft-row:hover .ft-meta {
+  opacity: 1;
+}

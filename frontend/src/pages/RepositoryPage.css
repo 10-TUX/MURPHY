@@ -210,6 +210,30 @@
   background: var(--ink);
 }
 
+.repo-panel-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.repo-tree-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  color: #d6e0b8;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(230, 238, 208, 0.28);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.repo-tree-action:hover {
+  color: var(--ink);
+  background: var(--lime-bright);
+  border-color: var(--lime-bright);
+}
+
 .repo-file-tools {
   padding: 10px;
   display: flex;

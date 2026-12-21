@@ -19,8 +19,9 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
-  FileCode2,
   GitBranch,
   Loader2,
   MessageSquare,
@@ -40,6 +41,12 @@ import {
 import MurphyWordmark from "../components/common/MurphyWordmark";
 import ArchitectureDiagram from "../components/repository/ArchitectureDiagram";
 import FilePreviewDrawer from "../components/repository/FilePreviewDrawer";
+import FileTree from "../components/repository/FileTree";
+import {
+  buildFileTree,
+  collectFolderPaths,
+  getAncestorFolders,
+} from "../components/repository/fileTreeUtils";
 import type {
   FileMetadata,
   HistoryMessage,
@@ -62,12 +69,6 @@ const STARTER_PROMPTS = [
   "List the key modules and their responsibilities.",
   "Are there any potential bugs, missing validations, or improvements?",
 ];
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function formatSource(ref: SourceReference): string {
   if (ref.start_line != null && ref.end_line != null) {
@@ -111,6 +112,9 @@ function RepositoryPage() {
   );
   const [fileQuery, setFileQuery] = useState("");
   const [activeExt, setActiveExt] = useState<string>("all");
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [highlightedSource, setHighlightedSource] = useState<string | null>(
     null,
   );
@@ -197,11 +201,40 @@ function RepositoryPage() {
     const needle = fileQuery.trim().toLowerCase();
     return files.filter((file) => {
       const matchesExt = activeExt === "all" || file.extension === activeExt;
-      const matchesQuery =
-        !needle || file.relative_path.toLowerCase().includes(needle);
+      const normalized = file.relative_path.replace(/\\/g, "/").toLowerCase();
+      const matchesQuery = !needle || normalized.includes(needle);
       return matchesExt && matchesQuery;
     });
   }, [files, fileQuery, activeExt]);
+
+  const allFolderPaths = useMemo(
+    () => collectFolderPaths(buildFileTree(files)),
+    [files],
+  );
+
+  const isFilteringFiles = Boolean(fileQuery.trim()) || activeExt !== "all";
+  const areAllExpanded =
+    allFolderPaths.length > 0 && expandedFolders.size >= allFolderPaths.length;
+
+  const handleToggleFolder = (folderPath: string) => {
+    setExpandedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(folderPath)) {
+        next.delete(folderPath);
+      } else {
+        next.add(folderPath);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleAllFolders = () => {
+    if (areAllExpanded) {
+      setExpandedFolders(new Set());
+    } else {
+      setExpandedFolders(new Set(allFolderPaths));
+    }
+  };
 
   const submitQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim();
@@ -286,6 +319,14 @@ function RepositoryPage() {
     setHighlightedSource(ref.source);
     setActiveExt("all");
     setFileQuery("");
+    const ancestors = getAncestorFolders(ref.source);
+    if (ancestors.length > 0) {
+      setExpandedFolders((prev) => {
+        const next = new Set(prev);
+        for (const folder of ancestors) next.add(folder);
+        return next;
+      });
+    }
     setPreviewTarget({
       path: ref.source,
       startLine: ref.start_line,
@@ -379,10 +420,27 @@ function RepositoryPage() {
       <div className="repo-workspace">
         <aside className="repo-sidebar" aria-label="Indexed files">
           <div className="repo-panel-header">
-            <span>&gt; INDEXED_FILES</span>
-            <span>
-              {filteredFiles.length}/{files.length}
-            </span>
+            <span>&gt; EXPLORER</span>
+            <div className="repo-panel-header-right">
+              <span>
+                {filteredFiles.length}/{files.length}
+              </span>
+              {allFolderPaths.length > 0 && !isFilteringFiles && (
+                <button
+                  type="button"
+                  className="repo-tree-action"
+                  onClick={handleToggleAllFolders}
+                  title={areAllExpanded ? "Collapse all folders" : "Expand all folders"}
+                  aria-label={areAllExpanded ? "Collapse all folders" : "Expand all folders"}
+                >
+                  {areAllExpanded ? (
+                    <ChevronsDownUp size={13} aria-hidden="true" />
+                  ) : (
+                    <ChevronsUpDown size={13} aria-hidden="true" />
+                  )}
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="repo-file-tools">
@@ -427,37 +485,18 @@ function RepositoryPage() {
             )}
           </div>
 
-          <ul className="repo-file-list">
-            {filteredFiles.length === 0 ? (
-              <li className="repo-file-empty">
-                {files.length === 0
-                  ? "No files loaded."
-                  : "No matching files."}
-              </li>
-            ) : (
-              filteredFiles.map((file) => {
-                const isHighlighted =
-                  highlightedSource === file.relative_path ||
-                  highlightedSource === file.filename;
-                return (
-                  <li key={file.relative_path}>
-                    <button
-                      type="button"
-                      className={`repo-file-button${isHighlighted ? " is-highlighted" : ""}`}
-                      onClick={() => handleFileShortcut(file.relative_path)}
-                      title={`Ask MURPHY about ${file.relative_path}`}
-                    >
-                      <FileCode2 size={13} aria-hidden="true" />
-                      <span>{file.relative_path}</span>
-                      <span className="repo-file-size">
-                        {formatSize(file.size_bytes)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
+          <FileTree
+            files={filteredFiles}
+            expandedPaths={expandedFolders}
+            forceExpandAll={isFilteringFiles}
+            activePath={previewTarget?.path ?? null}
+            highlightedPath={highlightedSource}
+            emptyMessage={
+              files.length === 0 ? "No files loaded." : "No matching files."
+            }
+            onToggleFolder={handleToggleFolder}
+            onSelectFile={handleFileShortcut}
+          />
         </aside>
 
         <section className="repo-chat-panel" aria-label="Repository workspace">
