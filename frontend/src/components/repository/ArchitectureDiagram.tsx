@@ -66,6 +66,7 @@ const CLUSTER_COLORS: Record<string, string> = {
   RUNTIME: "rgba(23, 26, 22, 0.06)",
   FRONTEND_UI: "rgba(168, 192, 150, 0.48)",
   OTHER: "rgba(186, 194, 162, 0.48)",
+  EXAMPLES: "rgba(166, 214, 42, 0.14)",
   TESTS: "rgba(23, 26, 22, 0.08)",
 };
 
@@ -212,7 +213,7 @@ function compute2DLayout(
     ["PARSING_INDEXING", "REPO_INTAKE"],
     ["RETRIEVAL_RAG", "FRONTEND_UI", "OTHER"],
     ["RUNTIME", "CONFIG_MODELS"],
-    ["TESTS"],
+    ["EXAMPLES", "TESTS"],
   ];
 
   // Include any unexpected group IDs gracefully
@@ -902,7 +903,7 @@ function ArchitectureDiagram({
                 setIncludeTests(event.target.checked);
               }}
             />
-            TESTS
+            TESTS / EXAMPLES
           </label>
           <button
             type="button"

@@ -134,3 +134,44 @@ def test_architecture_service_resolves_js_ts_imports(tmp_path):
         "frontend/src/pages/Home.tsx",
         "frontend/src/components/Hero.tsx",
     ) in pairs
+
+
+def test_architecture_service_resolves_cpp_includes_and_groups(tmp_path):
+    (tmp_path / "include").mkdir()
+    (tmp_path / "src").mkdir()
+    (tmp_path / "examples").mkdir()
+
+    (tmp_path / "main.cpp").write_text(
+        '#include "include/AppRoutes.hpp"\n'
+        '#include "include/Database.hpp"\n'
+        "int main() { return 0; }\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "include" / "AppRoutes.hpp").write_text(
+        "class AppRoutes {};\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "include" / "Database.hpp").write_text(
+        "class Database {};\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "Database.cpp").write_text(
+        '#include "Database.hpp"\nvoid connect() {}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "examples" / "auth_example.cpp").write_text(
+        "int main() { return 0; }\n",
+        encoding="utf-8",
+    )
+
+    diagram = ArchitectureService().build_diagram(tmp_path, session_id="cpp-1", include_tests=False)
+    node_map = {n.id: n for n in diagram.nodes}
+    assert node_map["main.cpp"].label == "Main Entrypoint"
+    assert node_map["include/AppRoutes.hpp"].label == "App Routes"
+    assert node_map["include/Database.hpp"].group == "CONFIG_MODELS"
+    assert "examples/auth_example.cpp" not in node_map
+
+    pairs = {(e.source, e.target) for e in diagram.edges}
+    assert ("main.cpp", "include/AppRoutes.hpp") in pairs
+    assert ("main.cpp", "include/Database.hpp") in pairs
+    assert ("src/Database.cpp", "include/Database.hpp") in pairs
