@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Loader2 } from "lucide-react";
+import { ArrowUpRight, Check, Copy, FileCode2, Loader2 } from "lucide-react";
 import { getOnboardingPack } from "../../services/api";
 import type { OnboardingPackResponse } from "../../types";
 import "./OnboardingPanel.css";
@@ -25,13 +25,25 @@ function CommandCopyButton({ command }: { command: string }) {
   return (
     <button
       type="button"
-      className="ob-copy-btn"
+      className={`ob-copy-btn${copied ? " is-copied" : ""}`}
       onClick={() => void handleCopy()}
+      title="Copy command"
     >
-      {copied ? <Check size={10} aria-hidden="true" /> : <Copy size={10} aria-hidden="true" />}
-      {copied ? "COPIED" : "COPY"}
+      {copied ? (
+        <Check size={12} aria-hidden="true" />
+      ) : (
+        <Copy size={12} aria-hidden="true" />
+      )}
+      <span>{copied ? "COPIED" : "COPY"}</span>
     </button>
   );
+}
+
+function shortSource(source: string): string {
+  const normalized = source.replace(/\\/g, "/");
+  const parts = normalized.split("/");
+  if (parts.length <= 2) return normalized;
+  return `…/${parts.slice(-2).join("/")}`;
 }
 
 function OnboardingPanel({ sessionId, onOpenFile }: OnboardingPanelProps) {
@@ -84,127 +96,181 @@ function OnboardingPanel({ sessionId, onOpenFile }: OnboardingPanelProps) {
 
   return (
     <div className="ob-root">
-      <div className="ob-hero">
-        <div className="ob-hero-top">
-          <h2 className="ob-repo-name">{data.repository_name}</h2>
-          <span className="ip-hint">
-            {data.docs_found.length} DOC(S) · {data.ci_workflows.length} CI WORKFLOW(S)
-          </span>
-        </div>
-        <p className="ob-summary">{data.summary}</p>
-        {data.tech_stack.length > 0 && (
-          <div className="ob-stack">
-            {data.tech_stack.map((item) => (
-              <span key={item} className="ob-badge">
-                {item}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="ob-grid">
-        {/* Setup, run, test, lint commands */}
-        <section className="ob-card">
-          <div className="ob-card-head">
-            <span>&gt; COMMANDS (SETUP / TEST / LINT)</span>
-            <span>{data.commands.length}</span>
-          </div>
-          <div className="ob-card-body">
-            {data.commands.length === 0 ? (
-              <p className="ob-empty">No runnable commands detected automatically.</p>
-            ) : (
-              data.commands.map((cmd, idx) => (
-                <div key={`${cmd.command}-${idx}`} className="ob-cmd-row">
-                  <div className="ob-cmd-meta">
-                    <span className="ob-cmd-cat">{cmd.category}</span>
-                    <span>
-                      {cmd.label} · {cmd.source}
-                    </span>
-                  </div>
-                  <div className="ob-cmd-line">
-                    <code>{cmd.command}</code>
-                    <CommandCopyButton command={cmd.command} />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        {/* Recommended starter files */}
-        <section className="ob-card">
-          <div className="ob-card-head">
-            <span>&gt; READ THESE FILES FIRST</span>
-            <span>{data.starter_files.length}</span>
-          </div>
-          <div className="ob-card-body">
-            {data.starter_files.length === 0 ? (
-              <p className="ob-empty">No standard entrypoints detected.</p>
-            ) : (
-              data.starter_files.map((item) => (
-                <button
-                  key={item.path}
-                  type="button"
-                  className="ob-starter-btn"
-                  onClick={() => onOpenFile(item.path)}
-                >
-                  <span className="ob-starter-path">{item.path}</span>
-                  <span className="ob-starter-reason">{item.reason}</span>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-      </div>
-
-      <div className="ob-grid">
-        {data.contributing_notes.length > 0 && (
-          <section className="ob-card">
-            <div className="ob-card-head">
-              <span>&gt; CONTRIBUTION GUIDELINES</span>
-              <span>CONTRIBUTING</span>
+      <div className="ob-inner">
+        {/* Clean editorial hero header */}
+        <header className="ob-hero">
+          <div className="ob-hero-top">
+            <div>
+              <span className="ob-eyebrow">&gt; REPOSITORY OVERVIEW</span>
+              <h2 className="ob-repo-name">{data.repository_name}</h2>
             </div>
-            <div className="ob-card-body">
-              <ul className="ob-notes">
-                {data.contributing_notes.map((note, idx) => (
-                  <li key={idx}>{note}</li>
-                ))}
-              </ul>
+            <div className="ob-hero-stats">
+              <span>{data.docs_found.length} DOCS</span>
+              <span>·</span>
+              <span>{data.commands.length} COMMANDS</span>
+              <span>·</span>
+              <span>{data.ci_workflows.length} CI</span>
             </div>
-          </section>
-        )}
-
-        {(data.ci_workflows.length > 0 || data.docs_found.length > 0) && (
-          <section className="ob-card">
-            <div className="ob-card-head">
-              <span>&gt; DOCS &amp; CI WORKFLOWS</span>
-              <span>{data.docs_found.length + data.ci_workflows.length}</span>
-            </div>
-            <div className="ob-card-body">
-              {data.docs_found.map((doc) => (
-                <button
-                  key={doc}
-                  type="button"
-                  className="ob-starter-btn"
-                  onClick={() => onOpenFile(doc)}
-                >
-                  <span className="ob-starter-path">{doc}</span>
-                  <span className="ob-starter-reason">Repository documentation</span>
-                </button>
+          </div>
+          <p className="ob-summary">{data.summary}</p>
+          {data.tech_stack.length > 0 && (
+            <div className="ob-stack">
+              {data.tech_stack.map((item) => (
+                <span key={item} className="ob-badge">
+                  {item}
+                </span>
               ))}
-              {data.ci_workflows.length > 0 && (
-                <div className="ob-stack">
-                  {data.ci_workflows.map((wf) => (
-                    <span key={wf} className="ob-badge">
-                      CI: {wf}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
+          )}
+        </header>
+
+        {/* Balanced 2-column layout with generous breathing room */}
+        <div className="ob-layout">
+          {/* Primary column: clean grouped command list */}
+          <section className="ob-card">
+            <div className="ob-card-head">
+              <span>&gt; QUICKSTART COMMANDS</span>
+              <span className="ob-card-count">{data.commands.length}</span>
+            </div>
+
+            {data.commands.length === 0 ? (
+              <div className="ob-card-body">
+                <p className="ob-empty">
+                  No runnable commands detected automatically.
+                </p>
+              </div>
+            ) : (
+              <div className="ob-cmd-list">
+                {data.commands.map((cmd, idx) => (
+                  <div key={`${cmd.command}-${idx}`} className="ob-cmd-item">
+                    <div className="ob-cmd-top">
+                      <div className="ob-cmd-title-row">
+                        <span
+                          className={`ob-cmd-cat is-${cmd.category.toLowerCase()}`}
+                        >
+                          {cmd.category}
+                        </span>
+                        <span className="ob-cmd-label">{cmd.label}</span>
+                      </div>
+                      <span className="ob-cmd-source" title={cmd.source}>
+                        {shortSource(cmd.source)}
+                      </span>
+                    </div>
+
+                    <div className="ob-cmd-bar">
+                      <code>{cmd.command}</code>
+                      <CommandCopyButton command={cmd.command} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
-        )}
+
+          {/* Secondary column: starter files, contributing notes & docs */}
+          <div className="ob-side-stack">
+            <section className="ob-card">
+              <div className="ob-card-head">
+                <span>&gt; READ FIRST</span>
+                <span className="ob-card-count">{data.starter_files.length}</span>
+              </div>
+              <div className="ob-list">
+                {data.starter_files.length === 0 ? (
+                  <p className="ob-empty ob-pad">
+                    No standard entrypoints detected.
+                  </p>
+                ) : (
+                  data.starter_files.map((item) => (
+                    <button
+                      key={item.path}
+                      type="button"
+                      className="ob-starter-row"
+                      onClick={() => onOpenFile(item.path)}
+                    >
+                      <FileCode2
+                        size={14}
+                        className="ob-row-icon"
+                        aria-hidden="true"
+                      />
+                      <div className="ob-starter-copy">
+                        <span className="ob-starter-path">{item.path}</span>
+                        <span className="ob-starter-reason">{item.reason}</span>
+                      </div>
+                      <ArrowUpRight
+                        size={13}
+                        className="ob-row-arrow"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ))
+                )}
+              </div>
+            </section>
+
+            {data.contributing_notes.length > 0 && (
+              <section className="ob-card">
+                <div className="ob-card-head">
+                  <span>&gt; CONTRIBUTION NOTES</span>
+                  <span className="ob-card-count">
+                    {data.contributing_notes.length}
+                  </span>
+                </div>
+                <div className="ob-card-body">
+                  <ul className="ob-notes">
+                    {data.contributing_notes.map((note, idx) => (
+                      <li key={idx}>{note}</li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
+
+            {(data.ci_workflows.length > 0 || data.docs_found.length > 0) && (
+              <section className="ob-card">
+                <div className="ob-card-head">
+                  <span>&gt; DOCS &amp; CI</span>
+                  <span className="ob-card-count">
+                    {data.docs_found.length + data.ci_workflows.length}
+                  </span>
+                </div>
+                <div className="ob-list">
+                  {data.docs_found.map((doc) => (
+                    <button
+                      key={doc}
+                      type="button"
+                      className="ob-starter-row"
+                      onClick={() => onOpenFile(doc)}
+                    >
+                      <FileCode2
+                        size={14}
+                        className="ob-row-icon"
+                        aria-hidden="true"
+                      />
+                      <div className="ob-starter-copy">
+                        <span className="ob-starter-path">{doc}</span>
+                        <span className="ob-starter-reason">Documentation</span>
+                      </div>
+                      <ArrowUpRight
+                        size={13}
+                        className="ob-row-arrow"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ))}
+                  {data.ci_workflows.length > 0 && (
+                    <div className="ob-ci-strip">
+                      {data.ci_workflows.map((wf) => (
+                        <span key={wf} className="ob-badge">
+                          CI: {wf}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -7,21 +7,26 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px;
+  padding: 24px clamp(18px, 3vw, 32px) 32px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  align-items: center;
+  gap: 18px;
+}
+
+.ip-form,
+.ip-result {
+  width: min(100%, 960px);
 }
 
 .ip-form {
-  padding: 14px;
+  padding: 18px 20px;
   border: 1.5px solid var(--ink);
-  border-radius: 5px;
-  background: rgba(188, 196, 165, 0.76);
-  box-shadow: -3px 3px 0 rgba(23, 26, 22, 0.14);
+  border-radius: 6px;
+  background: rgba(196, 204, 174, 0.72);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .ip-label {

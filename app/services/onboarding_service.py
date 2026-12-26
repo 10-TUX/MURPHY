@@ -69,7 +69,10 @@ def _extract_readme_summary(text: str) -> str:
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", "!", "[", "<", "```", ">", "---")):
             continue
-        if len(stripped) >= 24:
+        # Skip bare directory names / headings like "GoogleSolutionChallenge/"
+        if stripped.endswith("/") and " " not in stripped:
+            continue
+        if len(stripped) >= 28 and " " in stripped:
             return stripped[:240]
     return ""
 
@@ -138,10 +141,10 @@ def _extract_package_json_commands(pkg_path: Path, rel: str, commands: list[Onbo
         prefix = f"npm --prefix {subdir} run"
 
     for key, cat, label in (
-        ("dev", "RUN", f"Dev server ({rel})"),
-        ("build", "INSTALL", f"Build ({rel})"),
-        ("test", "TEST", f"Tests ({rel})"),
-        ("lint", "LINT", f"Lint ({rel})"),
+        ("dev", "RUN", "Dev server"),
+        ("build", "INSTALL", "Build"),
+        ("test", "TEST", "Tests"),
+        ("lint", "LINT", "Lint"),
     ):
         if key in scripts:
             commands.append(
