@@ -20,6 +20,7 @@ from app.api.session import router as session_router
 from app.api.architecture import router as architecture_router
 from app.api.onboarding import router as onboarding_router
 from app.api.issue_plan import router as issue_plan_router
+from app.api.pr_review import router as pr_review_router
 from app.services.repository_indexing_service import RepositoryIndexingService
 from app.services.session_service import session_service
 from app import __version__, __app_name__
@@ -73,6 +74,7 @@ app.include_router(session_router)
 app.include_router(architecture_router)
 app.include_router(onboarding_router)
 app.include_router(issue_plan_router)
+app.include_router(pr_review_router)
 
 # ── CORS Middleware ─────────────────────────────────────
 # Allow React + Vite frontend (and dev tools) to communicate with the API.

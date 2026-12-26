@@ -26,6 +26,7 @@ import {
   Copy,
   FileCode2,
   GitBranch,
+  GitPullRequest,
   ListChecks,
   Loader2,
   MessageSquare,
@@ -48,6 +49,7 @@ import ArchitectureDiagram from "../components/repository/ArchitectureDiagram";
 import FilePreviewDrawer from "../components/repository/FilePreviewDrawer";
 import OnboardingPanel from "../components/repository/OnboardingPanel";
 import IssuePlanPanel from "../components/repository/IssuePlanPanel";
+import PRReviewPanel from "../components/repository/PRReviewPanel";
 import FileTree from "../components/repository/FileTree";
 import {
   buildFileTree,
@@ -137,7 +139,7 @@ function RepositoryPage() {
   const [isQuerying, setIsQuerying] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<
-    "chat" | "flow" | "onboarding" | "issue"
+    "chat" | "flow" | "onboarding" | "issue" | "pr"
   >(
     searchParams.get("view") === "flow"
       ? "flow"
@@ -145,7 +147,9 @@ function RepositoryPage() {
         ? "onboarding"
         : searchParams.get("view") === "issue"
           ? "issue"
-          : "chat",
+          : searchParams.get("view") === "pr"
+            ? "pr"
+            : "chat",
   );
   const [previewTarget, setPreviewTarget] = useState<{
     path: string;
@@ -491,6 +495,16 @@ function RepositoryPage() {
               <ListChecks size={12} aria-hidden="true" />
               ISSUE PLAN
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "pr"}
+              className={`repo-view-tab${activeView === "pr" ? " is-active" : ""}`}
+              onClick={() => setActiveView("pr")}
+            >
+              <GitPullRequest size={12} aria-hidden="true" />
+              PR REVIEW
+            </button>
           </div>
           <Link to="/" className="repo-back-link">
             <ArrowLeft size={13} aria-hidden="true" />
@@ -646,6 +660,24 @@ function RepositoryPage() {
                     setActiveView("chat");
                     handleCitationClick(ref);
                   }}
+                />
+              ) : (
+                <div className="repo-error-banner" role="alert">
+                  <AlertCircle size={15} aria-hidden="true" />
+                  <span>{displayedError}</span>
+                </div>
+              )}
+            </>
+          ) : activeView === "pr" ? (
+            <>
+              <div className="repo-panel-header">
+                <span>&gt; PULL_REQUEST_DIFF_REVIEWER</span>
+                <span>PR URL OR GIT DIFF → RISKS &amp; TEST CHECK</span>
+              </div>
+              {sessionId ? (
+                <PRReviewPanel
+                  sessionId={sessionId}
+                  onOpenFile={(path) => handleFileShortcut(path)}
                 />
               ) : (
                 <div className="repo-error-banner" role="alert">

@@ -239,3 +239,25 @@ class IssuePlanResponse(BaseModel):
     plan_markdown: str
     candidate_files: list[SourceReference] = Field(default_factory=list)
     related_tests: list[str] = Field(default_factory=list)
+
+
+# ─────────────────────────────────────────────
+# GitHub PR / Diff Review
+# ─────────────────────────────────────────────
+
+
+class PRReviewRequest(BaseModel):
+    """Request containing a public GitHub PR URL or pasted git diff."""
+
+    pr_url: str | None = None
+    diff_text: str | None = None
+
+
+class PRReviewResponse(BaseModel):
+    """Structured code review of a PR or diff."""
+
+    title: str
+    source: str
+    review_markdown: str
+    changed_files: list[str] = Field(default_factory=list)
+    missing_tests: list[str] = Field(default_factory=list)

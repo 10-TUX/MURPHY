@@ -174,3 +174,18 @@ export interface IssuePlanResponse {
   candidate_files: SourceReference[];
   related_tests: string[];
 }
+
+/** Mirrors app/models/api_models.py:PRReviewRequest */
+export interface PRReviewRequest {
+  pr_url?: string;
+  diff_text?: string;
+}
+
+/** Mirrors app/models/api_models.py:PRReviewResponse */
+export interface PRReviewResponse {
+  title: string;
+  source: string;
+  review_markdown: string;
+  changed_files: string[];
+  missing_tests: string[];
+}

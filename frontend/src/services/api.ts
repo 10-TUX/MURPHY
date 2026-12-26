@@ -7,6 +7,8 @@ import type {
   IssuePlanRequest,
   IssuePlanResponse,
   OnboardingPackResponse,
+  PRReviewRequest,
+  PRReviewResponse,
   QueryResponse,
   RepositoryUploadResponse,
   SessionsResponse,
@@ -365,4 +367,31 @@ export async function planIssue(
   }
 
   return response.json() as Promise<IssuePlanResponse>;
+}
+
+export async function reviewPullRequest(
+  sessionId: string,
+  payload: PRReviewRequest,
+): Promise<PRReviewResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/pr-review?session_id=${encodeURIComponent(sessionId)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        response,
+        `Failed to review PR (${response.status}).`,
+      ),
+    );
+  }
+
+  return response.json() as Promise<PRReviewResponse>;
 }
