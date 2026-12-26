@@ -4,6 +4,9 @@ import type {
   FileContentResponse,
   FilesResponse,
   HistoryResponse,
+  IssuePlanRequest,
+  IssuePlanResponse,
+  OnboardingPackResponse,
   QueryResponse,
   RepositoryUploadResponse,
   SessionsResponse,
@@ -316,4 +319,50 @@ export async function getArchitecture(
   }
 
   return response.json() as Promise<ArchitectureDiagramResponse>;
+}
+
+export async function getOnboardingPack(
+  sessionId: string,
+): Promise<OnboardingPackResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/onboarding?session_id=${encodeURIComponent(sessionId)}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        response,
+        `Failed to load onboarding pack (${response.status}).`,
+      ),
+    );
+  }
+
+  return response.json() as Promise<OnboardingPackResponse>;
+}
+
+export async function planIssue(
+  sessionId: string,
+  payload: IssuePlanRequest,
+): Promise<IssuePlanResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/issue-plan?session_id=${encodeURIComponent(sessionId)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        response,
+        `Failed to generate issue plan (${response.status}).`,
+      ),
+    );
+  }
+
+  return response.json() as Promise<IssuePlanResponse>;
 }

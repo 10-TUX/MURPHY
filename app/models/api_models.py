@@ -182,3 +182,60 @@ class ArchitectureDiagramResponse(BaseModel):
     groups: list[DiagramGroup] = Field(default_factory=list)
     nodes: list[DiagramNode] = Field(default_factory=list)
     edges: list[DiagramEdge] = Field(default_factory=list)
+
+
+# ─────────────────────────────────────────────
+# Open-source contributor onboarding pack
+# ─────────────────────────────────────────────
+
+
+class OnboardingCommand(BaseModel):
+    """Extracted setup, build, test, or lint command."""
+
+    category: str
+    label: str
+    command: str
+    source: str
+
+
+class StarterFile(BaseModel):
+    """Recommended file for a new contributor to read first."""
+
+    path: str
+    reason: str
+
+
+class OnboardingPackResponse(BaseModel):
+    """Zero-LLM contributor onboarding summary for a repository."""
+
+    session_id: str
+    repository_name: str
+    summary: str
+    tech_stack: list[str] = Field(default_factory=list)
+    commands: list[OnboardingCommand] = Field(default_factory=list)
+    contributing_notes: list[str] = Field(default_factory=list)
+    starter_files: list[StarterFile] = Field(default_factory=list)
+    ci_workflows: list[str] = Field(default_factory=list)
+    docs_found: list[str] = Field(default_factory=list)
+
+
+# ─────────────────────────────────────────────
+# GitHub Issue → Fix Plan
+# ─────────────────────────────────────────────
+
+
+class IssuePlanRequest(BaseModel):
+    """Request describing an issue URL or pasted problem statement."""
+
+    issue_url: str | None = None
+    issue_text: str | None = None
+
+
+class IssuePlanResponse(BaseModel):
+    """Grounded step-by-step PR plan for resolving an issue."""
+
+    title: str
+    issue_source: str
+    plan_markdown: str
+    candidate_files: list[SourceReference] = Field(default_factory=list)
+    related_tests: list[str] = Field(default_factory=list)

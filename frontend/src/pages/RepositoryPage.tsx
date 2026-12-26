@@ -19,12 +19,14 @@ import vscDarkPlus from "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   Check,
   ChevronsDownUp,
   ChevronsUpDown,
   Copy,
   FileCode2,
   GitBranch,
+  ListChecks,
   Loader2,
   MessageSquare,
   Paperclip,
@@ -44,6 +46,8 @@ import {
 import MurphyWordmark from "../components/common/MurphyWordmark";
 import ArchitectureDiagram from "../components/repository/ArchitectureDiagram";
 import FilePreviewDrawer from "../components/repository/FilePreviewDrawer";
+import OnboardingPanel from "../components/repository/OnboardingPanel";
+import IssuePlanPanel from "../components/repository/IssuePlanPanel";
 import FileTree from "../components/repository/FileTree";
 import {
   buildFileTree,
@@ -132,8 +136,16 @@ function RepositoryPage() {
   const [isDragOverChat, setIsDragOverChat] = useState<boolean>(false);
   const [isQuerying, setIsQuerying] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
-  const [activeView, setActiveView] = useState<"chat" | "flow">(
-    searchParams.get("view") === "flow" ? "flow" : "chat",
+  const [activeView, setActiveView] = useState<
+    "chat" | "flow" | "onboarding" | "issue"
+  >(
+    searchParams.get("view") === "flow"
+      ? "flow"
+      : searchParams.get("view") === "onboarding"
+        ? "onboarding"
+        : searchParams.get("view") === "issue"
+          ? "issue"
+          : "chat",
   );
   const [previewTarget, setPreviewTarget] = useState<{
     path: string;
@@ -459,6 +471,26 @@ function RepositoryPage() {
               <GitBranch size={12} aria-hidden="true" />
               FLOW DIAGRAM
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "onboarding"}
+              className={`repo-view-tab${activeView === "onboarding" ? " is-active" : ""}`}
+              onClick={() => setActiveView("onboarding")}
+            >
+              <BookOpen size={12} aria-hidden="true" />
+              ONBOARDING
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "issue"}
+              className={`repo-view-tab${activeView === "issue" ? " is-active" : ""}`}
+              onClick={() => setActiveView("issue")}
+            >
+              <ListChecks size={12} aria-hidden="true" />
+              ISSUE PLAN
+            </button>
           </div>
           <Link to="/" className="repo-back-link">
             <ArrowLeft size={13} aria-hidden="true" />
@@ -575,6 +607,45 @@ function RepositoryPage() {
                 <ArchitectureDiagram
                   sessionId={sessionId}
                   onAskAboutModule={handleAskAboutModule}
+                />
+              ) : (
+                <div className="repo-error-banner" role="alert">
+                  <AlertCircle size={15} aria-hidden="true" />
+                  <span>{displayedError}</span>
+                </div>
+              )}
+            </>
+          ) : activeView === "onboarding" ? (
+            <>
+              <div className="repo-panel-header">
+                <span>&gt; CONTRIBUTOR_ONBOARDING_PACK</span>
+                <span>SETUP · TESTS · CI · STARTER FILES</span>
+              </div>
+              {sessionId ? (
+                <OnboardingPanel
+                  sessionId={sessionId}
+                  onOpenFile={(path) => handleFileShortcut(path)}
+                />
+              ) : (
+                <div className="repo-error-banner" role="alert">
+                  <AlertCircle size={15} aria-hidden="true" />
+                  <span>{displayedError}</span>
+                </div>
+              )}
+            </>
+          ) : activeView === "issue" ? (
+            <>
+              <div className="repo-panel-header">
+                <span>&gt; GITHUB_ISSUE_FIX_PLANNER</span>
+                <span>ISSUE URL OR TEXT → GROUNDED PR PLAN</span>
+              </div>
+              {sessionId ? (
+                <IssuePlanPanel
+                  sessionId={sessionId}
+                  onOpenSource={(ref) => {
+                    setActiveView("chat");
+                    handleCitationClick(ref);
+                  }}
                 />
               ) : (
                 <div className="repo-error-banner" role="alert">

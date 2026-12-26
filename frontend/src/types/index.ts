@@ -132,3 +132,45 @@ export interface ArchitectureDiagramResponse {
   nodes: DiagramNode[];
   edges: DiagramEdge[];
 }
+
+/** Mirrors app/models/api_models.py:OnboardingCommand */
+export interface OnboardingCommand {
+  category: string;
+  label: string;
+  command: string;
+  source: string;
+}
+
+/** Mirrors app/models/api_models.py:StarterFile */
+export interface StarterFile {
+  path: string;
+  reason: string;
+}
+
+/** Mirrors app/models/api_models.py:OnboardingPackResponse */
+export interface OnboardingPackResponse {
+  session_id: string;
+  repository_name: string;
+  summary: string;
+  tech_stack: string[];
+  commands: OnboardingCommand[];
+  contributing_notes: string[];
+  starter_files: StarterFile[];
+  ci_workflows: string[];
+  docs_found: string[];
+}
+
+/** Mirrors app/models/api_models.py:IssuePlanRequest */
+export interface IssuePlanRequest {
+  issue_url?: string;
+  issue_text?: string;
+}
+
+/** Mirrors app/models/api_models.py:IssuePlanResponse */
+export interface IssuePlanResponse {
+  title: string;
+  issue_source: string;
+  plan_markdown: string;
+  candidate_files: SourceReference[];
+  related_tests: string[];
+}
