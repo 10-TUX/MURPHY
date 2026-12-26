@@ -11,6 +11,11 @@ from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.messages import AIMessage, HumanMessage
+from app.services.hybrid_retriever import (
+    BM25CodeIndex,
+    extract_documents_from_vectorstore,
+    reciprocal_rank_fusion,
+)
 from app.services.llm_service import LLMService
 from app.services.prompt_service import PromptService
 from app.services.vector_store_service import VectorStoreService
@@ -104,6 +109,14 @@ class RAGService:
         self.entrypoint_docs = list(entrypoint_docs) if entrypoint_docs else []
         self._custom_retriever = retriever is not None
         self._broad_retriever: Runnable | None = None
+        all_docs = (
+            extract_documents_from_vectorstore(vector_store)
+            if retriever is None
+            else []
+        )
+        self._bm25_index: BM25CodeIndex | None = (
+            BM25CodeIndex(all_docs) if all_docs else None
+        )
 
         if retriever is not None:
             self.retriever = retriever
@@ -206,17 +219,24 @@ class RAGService:
         return self._broad_retriever
 
     def retrieve(self, question: str) -> list[Document]:
-        """Retrieve relevant documents, expanding with diverse MMR + entrypoints for broad queries."""
+        """Retrieve relevant documents using hybrid BM25 + vector RRF, expanding for broad queries."""
 
         if not question.strip():
             return []
 
         broad = self.is_broad_query(question)
+        target_k = self.broad_top_k if (broad and self.broad_top_k > self.top_k) else self.top_k
 
         if not self._custom_retriever and broad and self.broad_top_k > self.top_k:
             retrieved = self._get_broad_retriever().invoke(question)
         else:
             retrieved = self.retriever.invoke(question)
+
+        # Fuse exact-identifier BM25 matches with dense vector hits using RRF
+        if not self._custom_retriever and self._bm25_index is not None:
+            bm25_hits = self._bm25_index.search(question, k=target_k)
+            if bm25_hits:
+                retrieved = reciprocal_rank_fusion(retrieved, bm25_hits, k=target_k)
 
         if broad and self.entrypoint_docs:
             return self._dedupe_docs([*self.entrypoint_docs, *retrieved])
