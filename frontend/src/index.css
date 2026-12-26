@@ -1,26 +1,42 @@
 :root {
-  /* Unified Sage-Olive Y2K Hardware Theme */
+  /* Unified Sage-Olive Industrial Hardware Design System */
   --sage-bg: #949d7d;
-  --sage-bg-light: #a2ab8b;
-  --sage-bg-deep: #858e6f;
-  --sage-surface: #a4ad8d;
-  --sage-surface-soft: rgba(176, 184, 151, 0.56);
+  --sage-bg-light: #a6af90;
+  --sage-bg-deep: #828b6c;
+  --sage-surface: #a9b292;
+  --sage-surface-soft: rgba(182, 190, 158, 0.56);
+  --surface-panel: rgba(188, 196, 165, 0.68);
+  --surface-card: rgba(206, 214, 185, 0.78);
+  --surface-inset: rgba(220, 227, 200, 0.88);
   --ink: #171a16;
-  --ink-muted: #393f34;
-  --ink-subtle: rgba(23, 26, 22, 0.28);
+  --ink-soft: #262b23;
+  --ink-muted: #40463b;
+  --ink-subtle: rgba(23, 26, 22, 0.16);
+  --border-strong: rgba(23, 26, 22, 0.85);
+  --border-hairline: rgba(23, 26, 22, 0.15);
   --lime: #8ab824;
   --lime-bright: #a6d62a;
-  --lime-tint: rgba(138, 184, 36, 0.22);
+  --lime-tint: rgba(166, 214, 42, 0.22);
   --orange: #e8561e;
-  --orange-hover: #f56831;
-  --code-bg: #161915;
-  --code-fg: #dbe6c0;
+  --orange-hover: #f2652e;
+  --code-bg: #151914;
+  --code-fg: #e2ebd0;
   --danger: #9e2a17;
-  --danger-bg: rgba(232, 86, 30, 0.14);
+  --danger-bg: rgba(232, 86, 30, 0.12);
 
-  --font-display: "Arial Narrow", "Impact", "Helvetica Neue", Arial, sans-serif;
-  --font-ui: "Helvetica Neue", Arial, system-ui, sans-serif;
-  --font-mono: "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Studio typography trio (with crisp fallbacks) */
+  --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-ui: "Inter", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Refined elevation & motion tokens */
+  --shadow-panel:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 12px 28px -14px rgba(17, 21, 15, 0.34);
+  --shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 4px 12px -4px rgba(17, 21, 15, 0.2);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -36,7 +52,21 @@ body,
   background: var(--sage-bg);
   color: var(--ink);
   font-family: var(--font-ui);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(166, 214, 42, 0.45);
+  color: var(--ink);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
 }
 
 :focus-visible {
@@ -44,40 +74,52 @@ body,
   outline-offset: 2px;
 }
 
-/* Tactile sage grain texture overlay reusable across pages */
+/* Tactile subtle film grain across surfaces */
 .grain-layer {
   position: fixed;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  opacity: 0.22;
+  opacity: 0.14;
   mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.88'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.85'/%3E%3C/svg%3E");
   background-size: 200px 200px;
 }
 
-/* Minimal industrial scrollbars */
+/* Calm, slim industrial scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(23, 26, 22, 0.42) rgba(23, 26, 22, 0.08);
+  scrollbar-color: rgba(23, 26, 22, 0.28) transparent;
 }
 
 *::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 *::-webkit-scrollbar-track {
-  background: rgba(23, 26, 22, 0.08);
+  background: transparent;
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(23, 26, 22, 0.36);
-  border-radius: 2px;
+  background: rgba(23, 26, 22, 0.24);
+  border-radius: 999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(23, 26, 22, 0.58);
+  background: rgba(23, 26, 22, 0.46);
+}
+
+/* Gentle shared panel entrance motion */
+@keyframes murphyViewIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

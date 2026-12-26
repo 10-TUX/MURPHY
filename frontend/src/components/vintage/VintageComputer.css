@@ -153,20 +153,21 @@
   gap: 7px;
   padding: 7px 13px;
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   color: var(--ink);
-  background: rgba(176, 184, 151, 0.72);
-  border: 1.5px solid var(--ink);
-  border-radius: 3px;
-  box-shadow: -3px 3px 0 rgba(23, 26, 22, 0.16);
+  background: var(--surface-card);
+  border: 1.25px solid var(--border-strong);
+  border-radius: 5px;
+  box-shadow: var(--shadow-card);
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 140ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
 .hw-inspect-toggle:hover {
   background: var(--lime-bright);
+  transform: translateY(-1px);
 }
 
 /* =========================================
@@ -291,12 +292,17 @@
 }
 
 .hw-card {
-  background: rgba(176, 184, 151, 0.8);
-  backdrop-filter: blur(8px);
-  border: 1.5px solid var(--ink);
-  border-radius: 5px;
-  box-shadow: -5px 5px 0 rgba(23, 26, 22, 0.18);
+  background: var(--surface-card);
+  backdrop-filter: blur(10px);
+  border: 1.25px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-panel);
   overflow: hidden;
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.hw-card:hover {
+  transform: translateY(-2px);
 }
 
 .hw-card-head {

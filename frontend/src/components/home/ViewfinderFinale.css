@@ -84,10 +84,10 @@
 .vf-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(32px, 5vw, 58px);
-  font-weight: 900;
-  line-height: 0.96;
-  letter-spacing: -0.015em;
+  font-size: clamp(32px, 5vw, 56px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
   color: #171a16;
 }
 
@@ -111,20 +111,23 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 12px 18px;
+  padding: 11px 20px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #171a16;
-  background: rgba(176, 184, 151, 0.72);
-  border: 1.5px solid #171a16;
-  border-radius: 3px;
+  color: var(--ink);
+  background: var(--surface-card);
+  border: 1.25px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow-card);
   cursor: pointer;
+  transition: background 140ms var(--ease-out), transform 130ms var(--ease-out);
 }
 
 .vf-btn:hover:not(:disabled) {
   background: var(--lime-bright);
+  transform: translateY(-1px);
 }
 
 .vf-btn.is-primary {

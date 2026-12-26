@@ -3,9 +3,21 @@
   min-width: 300px;
   display: flex;
   flex-direction: column;
-  background: #161915;
-  border-left: 1.5px solid var(--ink);
+  background: #151914;
+  border-left: 1.25px solid var(--border-strong);
   overflow: hidden;
+  animation: fpSlideIn 190ms var(--ease-out);
+}
+
+@keyframes fpSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .fp-head {
@@ -14,9 +26,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 12px;
-  background: var(--ink);
-  border-bottom: 1px solid rgba(166, 214, 42, 0.28);
+  padding: 10px 13px;
+  background: #171b16;
+  border-bottom: 1px solid rgba(166, 214, 42, 0.22);
 }
 
 .fp-head-info {
@@ -29,7 +41,7 @@
 .fp-title {
   font-family: var(--font-mono);
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--lime-bright);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -40,7 +52,8 @@
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.08em;
-  color: #a9bf95;
+  font-variant-numeric: tabular-nums;
+  color: #9bb186;
 }
 
 .fp-head-actions {
@@ -53,16 +66,17 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 7px;
+  padding: 4px 8px;
   font-family: var(--font-mono);
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: #e6eed0;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(230, 238, 208, 0.3);
-  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(230, 238, 208, 0.22);
+  border-radius: 4px;
   cursor: pointer;
+  transition: background 120ms var(--ease-out), color 120ms var(--ease-out), border-color 120ms var(--ease-out);
 }
 
 .fp-action-btn:hover:not(:disabled) {
@@ -79,20 +93,25 @@
 
 .fp-action-btn.is-accent:hover {
   background: var(--orange-hover);
+  border-color: var(--orange-hover);
+  color: #fff6f1;
 }
 
 .fp-close-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px;
-  color: #e6eed0;
+  padding: 4px;
+  color: #c5d3b2;
   background: transparent;
   border: none;
+  border-radius: 4px;
   cursor: pointer;
+  transition: background 120ms var(--ease-out), color 120ms var(--ease-out);
 }
 
 .fp-close-btn:hover {
+  background: rgba(232, 86, 30, 0.22);
   color: var(--orange);
 }
 
@@ -123,6 +142,6 @@
     min-width: 0;
     height: 280px;
     border-left: none;
-    border-top: 1.5px solid var(--ink);
+    border-top: 1.25px solid var(--border-strong);
   }
 }
