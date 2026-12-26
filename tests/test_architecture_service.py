@@ -175,3 +175,42 @@ def test_architecture_service_resolves_cpp_includes_and_groups(tmp_path):
     assert ("main.cpp", "include/AppRoutes.hpp") in pairs
     assert ("main.cpp", "include/Database.hpp") in pairs
     assert ("src/Database.cpp", "include/Database.hpp") in pairs
+
+
+def test_architecture_service_resolves_go_rust_and_java_imports(tmp_path):
+    (tmp_path / "cmd").mkdir()
+    (tmp_path / "pkg" / "store").mkdir(parents=True)
+    (tmp_path / "cmd" / "main.go").write_text(
+        'package main\nimport "example.com/app/pkg/store"\nfunc main() {}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "pkg" / "store" / "db.go").write_text(
+        "package store\ntype Store struct{}\nfunc Open() {}\n",
+        encoding="utf-8",
+    )
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "main.rs").write_text(
+        "mod engine;\nuse crate::engine::run;\nfn main() { run(); }\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "engine.rs").write_text(
+        "pub fn run() {}\n",
+        encoding="utf-8",
+    )
+
+    (tmp_path / "com" / "acme").mkdir(parents=True)
+    (tmp_path / "com" / "acme" / "App.java").write_text(
+        "package com.acme;\nimport com.acme.Helper;\npublic class App { public void start() {} }\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "com" / "acme" / "Helper.java").write_text(
+        "package com.acme;\npublic class Helper { public void help() {} }\n",
+        encoding="utf-8",
+    )
+
+    diagram = ArchitectureService().build_diagram(tmp_path, session_id="poly-1")
+    pairs = {(e.source, e.target) for e in diagram.edges}
+    assert ("cmd/main.go", "pkg/store/db.go") in pairs
+    assert ("src/main.rs", "src/engine.rs") in pairs
+    assert ("com/acme/App.java", "com/acme/Helper.java") in pairs

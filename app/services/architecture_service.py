@@ -66,6 +66,25 @@ _C_FUNC_RE = re.compile(
 )
 _C_KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "else", "sizeof"}
 
+# Go / Rust / Java import & symbol extractors
+_GO_IMPORT_SINGLE_RE = re.compile(r'^\s*import\s+(?:[A-Za-z0-9_.]+\s+)?"([^"]+)"', re.MULTILINE)
+_GO_IMPORT_BLOCK_RE = re.compile(r"import\s*\(([\s\S]*?)\)")
+_GO_IMPORT_PATH_RE = re.compile(r'"([^"]+)"')
+_GO_FUNC_RE = re.compile(r"^\s*func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*\(", re.MULTILINE)
+_GO_TYPE_RE = re.compile(r"^\s*type\s+([A-Za-z_][A-Za-z0-9_]*)\s+(?:struct|interface)\b", re.MULTILINE)
+
+_RS_MOD_RE = re.compile(r"^\s*(?:pub\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;", re.MULTILINE)
+_RS_USE_RE = re.compile(r"^\s*(?:pub\s+)?use\s+(crate|super|self)::([A-Za-z0-9_:*{} ,]+);", re.MULTILINE)
+_RS_FN_RE = re.compile(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*[(<]", re.MULTILINE)
+_RS_TYPE_RE = re.compile(r"^\s*(?:pub\s+)?(?:struct|enum|trait)\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.MULTILINE)
+
+_JAVA_IMPORT_RE = re.compile(r"^\s*import\s+(?:static\s+)?([A-Za-z0-9_.]+)\s*;", re.MULTILINE)
+_JAVA_TYPE_RE = re.compile(r"\b(?:public\s+|final\s+|abstract\s+)*(?:class|interface|enum|record)\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_JAVA_METHOD_RE = re.compile(
+    r"^[ \t]*(?:public|private|protected)[ \t]+(?:static[ \t]+)?[A-Za-z0-9_<>,\[\]]+[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(",
+    re.MULTILINE,
+)
+
 
 def _normalize_rel(path: Path, repo_root: Path) -> str:
     return path.relative_to(repo_root).as_posix()
@@ -398,6 +417,118 @@ def _resolve_c_include(
     return None
 
 
+def _extract_go_info(
+    source_code: str,
+    rel_path: str,
+    known_set: set[str],
+) -> tuple[str, list[str], list[str], set[str]]:
+    imports = set(_GO_IMPORT_SINGLE_RE.findall(source_code))
+    for block in _GO_IMPORT_BLOCK_RE.findall(source_code):
+        imports.update(_GO_IMPORT_PATH_RE.findall(block))
+    functions = list(dict.fromkeys(_GO_FUNC_RE.findall(source_code)))[:6]
+    types = list(dict.fromkeys(_GO_TYPE_RE.findall(source_code)))[:4]
+
+    targets: set[str] = set()
+    go_files = [p for p in known_set if p.endswith(".go") and p != rel_path]
+    for imp in imports:
+        pkg_parts = [part for part in imp.split("/") if part]
+        if not pkg_parts:
+            continue
+        for suffix_len in (min(3, len(pkg_parts)), 2, 1):
+            suffix = "/".join(pkg_parts[-suffix_len:])
+            matches = [
+                gf for gf in go_files
+                if Path(gf).parent.as_posix() == suffix
+                or Path(gf).parent.as_posix().endswith(f"/{suffix}")
+            ]
+            if matches:
+                # Link to first non-test file in that package (keeps graph crisp)
+                matches.sort()
+                targets.add(matches[0])
+                break
+
+    summary = " · ".join(
+        part
+        for part in (
+            f"{len(types)} type{'s' if len(types) != 1 else ''}" if types else "",
+            f"{len(functions)} func{'s' if len(functions) != 1 else ''}" if functions else "",
+        )
+        if part
+    ) or "Go source module"
+    return (summary, functions, types, targets)
+
+
+def _extract_rust_info(
+    source_code: str,
+    rel_path: str,
+    known_set: set[str],
+) -> tuple[str, list[str], list[str], set[str]]:
+    functions = list(dict.fromkeys(_RS_FN_RE.findall(source_code)))[:6]
+    types = list(dict.fromkeys(_RS_TYPE_RE.findall(source_code)))[:4]
+    parent = Path(rel_path).parent
+    targets: set[str] = set()
+
+    for mod in _RS_MOD_RE.findall(source_code):
+        for cand in (
+            (parent / f"{mod}.rs").as_posix(),
+            (parent / mod / "mod.rs").as_posix(),
+        ):
+            if cand in known_set and cand != rel_path:
+                targets.add(cand)
+
+    for scope, path_expr in _RS_USE_RE.findall(source_code):
+        first_seg = path_expr.split("::")[0].split("{")[0].strip()
+        if not first_seg or first_seg == "*":
+            continue
+        base_dir = Path("src") if scope == "crate" else (parent.parent if scope == "super" else parent)
+        for cand in (
+            (base_dir / f"{first_seg}.rs").as_posix(),
+            (base_dir / first_seg / "mod.rs").as_posix(),
+        ):
+            if cand in known_set and cand != rel_path:
+                targets.add(cand)
+
+    summary = " · ".join(
+        part
+        for part in (
+            f"{len(types)} type{'s' if len(types) != 1 else ''}" if types else "",
+            f"{len(functions)} fn{'s' if len(functions) != 1 else ''}" if functions else "",
+        )
+        if part
+    ) or "Rust source module"
+    return (summary, functions, types, targets)
+
+
+def _extract_java_info(
+    source_code: str,
+    rel_path: str,
+    known_set: set[str],
+) -> tuple[str, list[str], list[str], set[str]]:
+    types = list(dict.fromkeys(_JAVA_TYPE_RE.findall(source_code)))[:4]
+    methods = list(dict.fromkeys(_JAVA_METHOD_RE.findall(source_code)))[:6]
+    targets: set[str] = set()
+    java_files = [p for p in known_set if p.endswith(".java") and p != rel_path]
+
+    for imp in _JAVA_IMPORT_RE.findall(source_code):
+        if imp.endswith(".*"):
+            continue
+        rel_suffix = "/".join(imp.split(".")) + ".java"
+        for jf in java_files:
+            if jf == rel_suffix or jf.endswith(f"/{rel_suffix}"):
+                targets.add(jf)
+                break
+
+    summary = " · ".join(
+        part
+        for part in (
+            f"{len(types)} type{'s' if len(types) != 1 else ''}" if types else "",
+            f"{len(methods)} method{'s' if len(methods) != 1 else ''}" if methods else "",
+        )
+        if part
+    ) or "Java source class"
+    return (summary, methods, types, targets)
+
+
 def _build_python_module_index(rel_paths: list[str]) -> dict[str, str]:
     index: dict[str, str] = {}
     for rel in rel_paths:
@@ -531,6 +662,12 @@ class ArchitectureService:
                         for cand in by_basename.get(f"{stem_lower}{header_ext}", []):
                             if cand != rel:
                                 resolved_targets.add(cand)
+            elif ext == ".go":
+                summary, functions, classes, resolved_targets = _extract_go_info(content, rel, known_set)
+            elif ext == ".rs":
+                summary, functions, classes, resolved_targets = _extract_rust_info(content, rel, known_set)
+            elif ext == ".java":
+                summary, functions, classes, resolved_targets = _extract_java_info(content, rel, known_set)
             else:
                 summary, functions, classes, resolved_targets = (
                     f"{detect_language(rel).capitalize()} source file",

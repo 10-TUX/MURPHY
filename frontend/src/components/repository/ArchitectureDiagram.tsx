@@ -488,6 +488,7 @@ function ArchitectureDiagram({
   const [includeTests, setIncludeTests] = useState(false);
   const [showFrontend, setShowFrontend] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
+  const [blastHops, setBlastHops] = useState<1 | 2>(1);
   const [hiddenGroups, setHiddenGroups] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -595,20 +596,49 @@ function ArchitectureDiagram({
   const related = useMemo(() => {
     const incoming = new Set<string>();
     const outgoing = new Set<string>();
-    const edgeIds = new Set<string>();
-    if (!activeFocusId) return { incoming, outgoing, edgeIds };
-    for (const edge of visibleEdges) {
-      if (edge.target === activeFocusId) {
-        incoming.add(edge.source);
-        edgeIds.add(edge.id);
-      }
-      if (edge.source === activeFocusId) {
-        outgoing.add(edge.target);
-        edgeIds.add(edge.id);
-      }
+    const incomingEdgeIds = new Set<string>();
+    const outgoingEdgeIds = new Set<string>();
+    if (!activeFocusId) {
+      return { incoming, outgoing, edgeIds: new Set<string>(), incomingEdgeIds, outgoingEdgeIds };
     }
-    return { incoming, outgoing, edgeIds };
-  }, [activeFocusId, visibleEdges]);
+
+    // BFS upstream (callers / blast radius) up to blastHops
+    let upFrontier = new Set<string>([activeFocusId]);
+    for (let hop = 0; hop < blastHops; hop++) {
+      const next = new Set<string>();
+      for (const edge of visibleEdges) {
+        if (upFrontier.has(edge.target) && edge.source !== activeFocusId) {
+          incomingEdgeIds.add(edge.id);
+          if (!incoming.has(edge.source)) {
+            incoming.add(edge.source);
+            next.add(edge.source);
+          }
+        }
+      }
+      if (next.size === 0) break;
+      upFrontier = next;
+    }
+
+    // BFS downstream (dependencies) up to blastHops
+    let downFrontier = new Set<string>([activeFocusId]);
+    for (let hop = 0; hop < blastHops; hop++) {
+      const next = new Set<string>();
+      for (const edge of visibleEdges) {
+        if (downFrontier.has(edge.source) && edge.target !== activeFocusId) {
+          outgoingEdgeIds.add(edge.id);
+          if (!outgoing.has(edge.target)) {
+            outgoing.add(edge.target);
+            next.add(edge.target);
+          }
+        }
+      }
+      if (next.size === 0) break;
+      downFrontier = next;
+    }
+
+    const edgeIds = new Set<string>([...incomingEdgeIds, ...outgoingEdgeIds]);
+    return { incoming, outgoing, edgeIds, incomingEdgeIds, outgoingEdgeIds };
+  }, [activeFocusId, visibleEdges, blastHops]);
 
   const selectedNode = useMemo(
     () => (selectedId ? layout.nodeMap.get(selectedId)?.node ?? null : null),
@@ -912,6 +942,14 @@ function ArchitectureDiagram({
           >
             LABELS
           </button>
+          <button
+            type="button"
+            className={`arch-ctrl-btn${blastHops === 2 ? " is-active" : ""}`}
+            onClick={() => setBlastHops((prev) => (prev === 1 ? 2 : 1))}
+            title="Highlight 2-hop upstream callers and downstream dependencies (blast radius)"
+          >
+            {blastHops === 2 ? "2-HOP IMPACT" : "1-HOP IMPACT"}
+          </button>
         </div>
 
         <div className="arch-view-controls">
@@ -1128,7 +1166,9 @@ function ArchitectureDiagram({
                 const isHighlighted =
                   activeFocusId !== null && related.edgeIds.has(edge.id);
                 if (!isHighlighted) return null;
-                const isOutgoing = edge.source === activeFocusId;
+                const isOutgoing =
+                  related.outgoingEdgeIds.has(edge.id) &&
+                  !related.incomingEdgeIds.has(edge.id);
                 const stroke = isOutgoing ? "#e8561e" : "#5e8c0a";
                 const marker = isOutgoing
                   ? "url(#murphyArrowOut)"
@@ -1243,6 +1283,11 @@ function ArchitectureDiagram({
                   <span>{selectedNode.line_count} LOC</span>
                 )}
                 <span>{selectedNode.group}</span>
+                {blastHops === 2 && (
+                  <span>
+                    IMPACT: {related.incoming.size + related.outgoing.size}
+                  </span>
+                )}
               </div>
               <p className="arch-inspector-summary">{selectedNode.summary}</p>
 
