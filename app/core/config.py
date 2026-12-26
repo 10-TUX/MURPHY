@@ -78,6 +78,10 @@ class Settings(BaseSettings):
 
     # ── FAISS / Vector Store ────────────────────────────
     vectorstore_path: str = Field(default="./vectorstore")
+    persist_sessions: bool = Field(
+        default=True,
+        description="Persist session metadata and FAISS indexes across server restarts",
+    )
 
     # ── Upload Settings ─────────────────────────────────
     upload_dir: str = Field(default="./uploads")

@@ -6,6 +6,7 @@ Run with:
 """
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +18,10 @@ from app.api.files import router as files_router
 from app.api.history import router as history_router
 from app.api.session import router as session_router
 from app.api.architecture import router as architecture_router
+from app.api.onboarding import router as onboarding_router
+from app.api.issue_plan import router as issue_plan_router
+from app.services.repository_indexing_service import RepositoryIndexingService
+from app.services.session_service import session_service
 from app import __version__, __app_name__
 from app.core.config import get_settings
 
@@ -32,6 +37,16 @@ async def lifespan(_app: FastAPI):
     print(f"   Debug       : {settings.debug}")
     print(f"   Embedding   : {settings.embedding_provider}")
     print(f"   Vectorstore : {settings.vectorstore_path}")
+    if settings.persist_sessions:
+        registry_path = Path(settings.vectorstore_path) / "sessions" / "registry.json"
+        session_service.enable_persistence(registry_path)
+        restored = session_service.restore_from_registry(
+            lambda vs_dir, repo_path: RepositoryIndexingService().load_rag_service(
+                vs_dir,
+                repository_path=repo_path,
+            )
+        )
+        print(f"   Restored    : {restored} persisted session(s)")
     print()
     yield
 
@@ -56,6 +71,8 @@ app.include_router(files_router)
 app.include_router(history_router)
 app.include_router(session_router)
 app.include_router(architecture_router)
+app.include_router(onboarding_router)
+app.include_router(issue_plan_router)
 
 # ── CORS Middleware ─────────────────────────────────────
 # Allow React + Vite frontend (and dev tools) to communicate with the API.

@@ -182,3 +182,40 @@ def test_remove_session_cleans_vectorstore_dir(tmp_path):
 
     assert not vectorstore_dir.exists()
 
+
+def test_session_registry_persists_and_restores(tmp_path):
+    """Persisted sessions should be saved to registry.json and restored on restart."""
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    vs_dir = tmp_path / "vs" / "s1"
+    vs_dir.mkdir(parents=True)
+    (vs_dir / "index.faiss").write_bytes(b"fake-faiss")
+    ws_dir = tmp_path / "ws" / "s1"
+    ws_dir.mkdir(parents=True)
+    registry = tmp_path / "registry.json"
+
+    s1 = SessionService(registry_path=registry)
+    s1.create_session(
+        session_id="s1",
+        repository_path=repo_dir,
+        source="github_url",
+        vectorstore_dir=vs_dir,
+        workspace_dir=ws_dir,
+    )
+    assert registry.is_file()
+
+    sentinel_rag = object()
+    s2 = SessionService(registry_path=registry)
+    restored = s2.restore_from_registry(lambda v, r: sentinel_rag)
+
+    assert restored == 1
+    session = s2.get_session("s1")
+    assert session is not None
+    assert session.source == "github_url"
+    assert session.rag_service is sentinel_rag
+
+    s2.remove_session("s1")
+    assert not vs_dir.exists()
+    assert not ws_dir.exists()
+    assert s2.list_sessions() == []
+

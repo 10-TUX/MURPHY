@@ -2,8 +2,8 @@ import asyncio
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -50,10 +50,13 @@ async def load_demo_repo() -> RepositoryUploadResponse:
 
     session_id = str(uuid4())
     indexing_service = RepositoryIndexingService()
+    settings = get_settings()
+    vs_dir = _session_vectorstore_dir(session_id, settings)
     try:
         rag_service = await asyncio.to_thread(
             indexing_service.build_rag_service,
             demo_path,
+            persist_dir=vs_dir,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -62,6 +65,7 @@ async def load_demo_repo() -> RepositoryUploadResponse:
         session_id=session_id,
         repository_path=demo_path,
         source="demo",
+        vectorstore_dir=vs_dir,
     )
     session_service.set_rag_service(
         session_id=session_id,
@@ -94,6 +98,20 @@ def _normalize_github_url(raw_url: str) -> str:
     return cleaned.rstrip("/")
 
 
+def _session_vectorstore_dir(session_id: str, settings) -> Path | None:
+    if not getattr(settings, "persist_sessions", False):
+        return None
+    base = Path(getattr(settings, "vectorstore_path", "./vectorstore"))
+    return base / "sessions" / session_id
+
+
+def _create_workspace_dir(prefix: str, session_id: str, settings) -> Path:
+    base = Path(getattr(settings, "upload_dir", "./uploads")) / "sessions"
+    ws_dir = base / f"{prefix}{session_id}"
+    ws_dir.mkdir(parents=True, exist_ok=True)
+    return ws_dir
+
+
 @router.post("/upload", status_code=201)
 async def upload_repo(
     file: UploadFile | None = File(default=None),
@@ -122,15 +140,17 @@ async def upload_repo(
     # Generate session id
     session_id = str(uuid4())
     indexing_service = RepositoryIndexingService()
-    max_upload_bytes = get_settings().max_upload_size_mb * 1024 * 1024
+    settings = get_settings()
+    max_upload_bytes = settings.max_upload_size_mb * 1024 * 1024
+    vs_dir = _session_vectorstore_dir(session_id, settings)
 
     # Public GitHub repository shallow clone
     if github_url is not None:
         normalized_url = _normalize_github_url(github_url)
         repo_name = normalized_url.rsplit("/", 1)[-1].removesuffix(".git")
-        workspace = TemporaryDirectory(prefix="murphy_gh_")
+        workspace_dir = _create_workspace_dir("gh_", session_id, settings)
         try:
-            clone_path = Path(workspace.name) / repo_name
+            clone_path = workspace_dir / repo_name
             git_env = {
                 **os.environ,
                 "GIT_TERMINAL_PROMPT": "0",
@@ -162,9 +182,17 @@ async def upload_repo(
 
             file_metadata = await asyncio.to_thread(collect_file_metadata, clone_path)
             try:
-                rag_service = await asyncio.to_thread(
-                    indexing_service.build_rag_service,
-                    clone_path,
+                rag_service = (
+                    await asyncio.to_thread(
+                        indexing_service.build_rag_service,
+                        clone_path,
+                        persist_dir=vs_dir,
+                    )
+                    if vs_dir is not None
+                    else await asyncio.to_thread(
+                        indexing_service.build_rag_service,
+                        clone_path,
+                    )
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -173,7 +201,8 @@ async def upload_repo(
                 session_id=session_id,
                 repository_path=clone_path,
                 source="github_url",
-                workspace=workspace,
+                workspace_dir=workspace_dir,
+                vectorstore_dir=vs_dir,
             )
             session_service.set_rag_service(
                 session_id=session_id,
@@ -191,7 +220,9 @@ async def upload_repo(
                 message="GitHub repository cloned and indexed successfully.",
             )
         except Exception:
-            workspace.cleanup()
+            shutil.rmtree(workspace_dir, ignore_errors=True)
+            if vs_dir is not None:
+                shutil.rmtree(vs_dir, ignore_errors=True)
             raise
 
     # Local path repository
@@ -211,9 +242,17 @@ async def upload_repo(
 
         file_metadata = await asyncio.to_thread(collect_file_metadata, path)
         try:
-            rag_service = await asyncio.to_thread(
-                indexing_service.build_rag_service,
-                path,
+            rag_service = (
+                await asyncio.to_thread(
+                    indexing_service.build_rag_service,
+                    path,
+                    persist_dir=vs_dir,
+                )
+                if vs_dir is not None
+                else await asyncio.to_thread(
+                    indexing_service.build_rag_service,
+                    path,
+                )
             )
         except ValueError as exc:
             raise HTTPException(
@@ -224,6 +263,7 @@ async def upload_repo(
             session_id=session_id,
             repository_path=path,
             source="local_path",
+            vectorstore_dir=vs_dir,
         )
         session_service.set_rag_service(
             session_id=session_id,
@@ -249,12 +289,11 @@ async def upload_repo(
         if not safe_filename.lower().endswith(".zip"):
             raise HTTPException(status_code=400, detail="File must be a zip file.")
 
-        workspace = TemporaryDirectory(prefix="murphy_repo_")
+        workspace_dir = _create_workspace_dir("zip_", session_id, settings)
 
         try:
-            workspace_path = Path(workspace.name)
-            # save the uploaded ZIP inside the temporary workspace.
-            temp_path = workspace_path / safe_filename
+            # save the uploaded ZIP inside the managed workspace.
+            temp_path = workspace_dir / safe_filename
             bytes_written = 0
 
             with temp_path.open("wb") as temp_file:
@@ -265,13 +304,13 @@ async def upload_repo(
                             status_code=413,
                             detail=(
                                 "Uploaded file exceeds maximum allowed size "
-                                f"of {get_settings().max_upload_size_mb} MB."
+                                f"of {settings.max_upload_size_mb} MB."
                             ),
                         )
                     temp_file.write(chunk)
 
             # Extract repository into the same workspace.
-            extraction_path = workspace_path / "repository"
+            extraction_path = workspace_dir / "repository"
             try:
                 repository_path = extract_repository(
                     zip_path=temp_path,
@@ -287,9 +326,17 @@ async def upload_repo(
             file_metadata = await asyncio.to_thread(collect_file_metadata, repository_path)
 
             try:
-                rag_service = await asyncio.to_thread(
-                    indexing_service.build_rag_service,
-                    repository_path,
+                rag_service = (
+                    await asyncio.to_thread(
+                        indexing_service.build_rag_service,
+                        repository_path,
+                        persist_dir=vs_dir,
+                    )
+                    if vs_dir is not None
+                    else await asyncio.to_thread(
+                        indexing_service.build_rag_service,
+                        repository_path,
+                    )
                 )
             except ValueError as exc:
                 raise HTTPException(
@@ -301,7 +348,8 @@ async def upload_repo(
                 session_id=session_id,
                 repository_path=repository_path,
                 source="zip_file",
-                workspace=workspace,
+                workspace_dir=workspace_dir,
+                vectorstore_dir=vs_dir,
             )
             session_service.set_rag_service(
                 session_id=session_id,
@@ -320,5 +368,7 @@ async def upload_repo(
             )
 
         except Exception:
-            workspace.cleanup()
+            shutil.rmtree(workspace_dir, ignore_errors=True)
+            if vs_dir is not None:
+                shutil.rmtree(vs_dir, ignore_errors=True)
             raise

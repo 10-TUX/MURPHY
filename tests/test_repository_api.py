@@ -191,7 +191,10 @@ def test_upload_local_repository_creates_session(tmp_path, mock_indexing_service
     assert session.source == "local_path"
     assert session.rag_service is not None
 
-    mock_indexing_service.build_rag_service.assert_called_once_with(tmp_path.resolve())
+    mock_indexing_service.build_rag_service.assert_called_once()
+    call_args = mock_indexing_service.build_rag_service.call_args
+    assert call_args.args[0] == tmp_path.resolve()
+    assert "persist_dir" in call_args.kwargs
 
 
 def test_upload_zip_repository_keeps_workspace_alive(mock_indexing_service):
@@ -224,9 +227,10 @@ def test_upload_zip_repository_keeps_workspace_alive(mock_indexing_service):
     assert (session.repository_path / "main.py").exists()
     assert session.rag_service is not None
 
-    mock_indexing_service.build_rag_service.assert_called_once_with(
-        session.repository_path
-    )
+    mock_indexing_service.build_rag_service.assert_called_once()
+    call_args = mock_indexing_service.build_rag_service.call_args
+    assert call_args.args[0] == session.repository_path
+    assert "persist_dir" in call_args.kwargs
 
 
 def test_upload_then_query_uses_created_session():
@@ -352,7 +356,7 @@ def test_upload_zip_failure_does_not_leave_dangling_session():
     """Failed ZIP repository indexing must not register a session or leak workspace."""
     captured_paths: list[Path] = []
 
-    def fail_build(repo_path: Path):
+    def fail_build(repo_path: Path, **_kwargs):
         captured_paths.append(repo_path)
         raise RuntimeError("zip index boom")
 
