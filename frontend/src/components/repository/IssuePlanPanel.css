@@ -231,3 +231,29 @@ button.ip-chip.is-test {
   border: 1px solid rgba(23, 26, 22, 0.1);
   border-radius: 4px;
 }
+
+@media (max-width: 640px) {
+  .ip-root {
+    padding: 14px 12px 26px;
+  }
+
+  .ip-form {
+    padding: 14px;
+  }
+
+  .ip-input,
+  .ip-textarea {
+    font-size: 16px;
+  }
+
+  .ip-submit {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .ip-markdown {
+    padding: 14px;
+    font-size: 13px;
+  }
+}

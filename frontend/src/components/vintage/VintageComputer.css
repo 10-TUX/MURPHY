@@ -7,7 +7,8 @@
 .hw-page {
   position: relative;
   min-height: 100vh;
-  padding: 10px 22px 62px;
+  min-height: 100dvh;
+  padding: max(10px, env(safe-area-inset-top)) 22px 62px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1322,25 +1323,123 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .hw-page {
-    padding: 10px 10px 0;
+    padding: max(10px, env(safe-area-inset-top)) 14px 72px;
   }
 
-  .hw-flourish {
+  .hw-topbar {
+    gap: 8px;
+  }
+
+  .hw-topbar-group {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .hw-dot-matrix,
+  .hw-flourish,
+  .hw-retro-arrow {
+    display: none;
+  }
+
+  .hw-wordmark {
+    width: 132px;
+  }
+
+  .hw-subrule-label {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+
+  .hw-stage {
+    padding: 8px 0 18px;
+  }
+
+  .hw-studio-grid {
+    gap: 16px;
+  }
+
+  /* Give mobile users a full-width, easy-to-tap upload terminal right below the CRT */
+  .hw-computer-frame {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .hw-computer-img {
+    width: min(74vw, 290px);
+    margin: 0 auto;
+  }
+
+  .hw-reel,
+  .hw-led-glow,
+  .hw-deck-btn,
+  .hw-screen-sheen,
+  .hw-screen-scan {
     display: none;
   }
 
   .hw-screen-overlay {
-    padding: 10px 10px 8px;
-    border-radius: 16px;
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+    min-height: 270px;
+    margin-top: 12px;
+    padding: 16px 14px 14px;
+    border-radius: 12px;
+    background: #141914;
+    border: 1.5px solid var(--border-strong);
+    box-shadow: var(--shadow-panel);
+  }
+
+  .crt-mode-tab {
+    padding: 9px 6px;
+    font-size: 10px;
+  }
+
+  .crt-dropzone {
+    min-height: 126px;
   }
 
   .crt-upload-title {
-    font-size: 10.5px;
+    font-size: 12px;
   }
 
   .crt-upload-sub {
-    font-size: 8.5px;
+    font-size: 10px;
+  }
+
+  .crt-local-input {
+    font-size: 16px;
+    padding: 11px 12px;
+  }
+
+  .crt-analyze-btn,
+  .crt-demo-btn {
+    min-height: 40px;
+  }
+
+  .hw-side-rail {
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+
+  .hp-fixed-hud {
+    padding-bottom: max(0px, env(safe-area-inset-bottom));
+  }
+
+  .hw-trapezoid-cta {
+    padding: 12px 26px 10px;
+    font-size: 10px;
+  }
+
+  .hw-intro-replay {
+    right: 10px;
+    bottom: max(50px, calc(46px + env(safe-area-inset-bottom)));
   }
 }

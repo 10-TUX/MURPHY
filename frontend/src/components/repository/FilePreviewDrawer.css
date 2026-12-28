@@ -140,7 +140,8 @@
   .fp-drawer {
     width: 100%;
     min-width: 0;
-    height: 280px;
+    height: 52%;
+    max-height: 420px;
     border-left: none;
     border-top: 1.25px solid var(--border-strong);
   }

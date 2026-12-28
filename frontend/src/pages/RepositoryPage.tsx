@@ -25,6 +25,7 @@ import {
   ChevronsUpDown,
   Copy,
   FileCode2,
+  FolderOpen,
   GitBranch,
   GitPullRequest,
   ListChecks,
@@ -138,6 +139,7 @@ function RepositoryPage() {
   const [isDragOverChat, setIsDragOverChat] = useState<boolean>(false);
   const [isQuerying, setIsQuerying] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [isExplorerOpen, setIsExplorerOpen] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<
     "chat" | "flow" | "onboarding" | "issue" | "pr"
   >(
@@ -384,6 +386,7 @@ function RepositoryPage() {
 
   const handleFileShortcut = (relativePath: string) => {
     setActiveView("chat");
+    setIsExplorerOpen(false);
     setPreviewTarget({ path: relativePath });
   };
 
@@ -454,6 +457,16 @@ function RepositoryPage() {
         </div>
 
         <div className="repo-header-actions">
+          <button
+            type="button"
+            className="repo-files-toggle"
+            onClick={() => setIsExplorerOpen((prev) => !prev)}
+            aria-expanded={isExplorerOpen}
+            aria-label="Toggle file explorer"
+          >
+            <FolderOpen size={13} aria-hidden="true" />
+            FILES
+          </button>
           <div className="repo-view-tabs" role="tablist" aria-label="Workspace view">
             <button
               type="button"
@@ -529,7 +542,17 @@ function RepositoryPage() {
       </header>
 
       <div className="repo-workspace">
-        <aside className="repo-sidebar" aria-label="Indexed files">
+        {isExplorerOpen && (
+          <div
+            className="repo-drawer-backdrop"
+            onClick={() => setIsExplorerOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+        <aside
+          className={`repo-sidebar${isExplorerOpen ? " is-mobile-open" : ""}`}
+          aria-label="Indexed files"
+        >
           <div className="repo-panel-header">
             <span>&gt; EXPLORER</span>
             <div className="repo-panel-header-right">
@@ -551,6 +574,14 @@ function RepositoryPage() {
                   )}
                 </button>
               )}
+              <button
+                type="button"
+                className="repo-tree-action repo-sidebar-close"
+                onClick={() => setIsExplorerOpen(false)}
+                aria-label="Close file explorer"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
             </div>
           </div>
 

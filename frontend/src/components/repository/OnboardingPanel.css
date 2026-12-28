@@ -417,3 +417,24 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .ob-root {
+    padding: 14px 12px 26px;
+  }
+
+  .ob-hero {
+    padding: 16px;
+  }
+
+  .ob-cmd-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .ob-copy-btn {
+    min-height: 32px;
+    padding: 5px 10px;
+  }
+}

@@ -148,4 +148,29 @@
   .vf-readout {
     display: none;
   }
+
+  .vf-section {
+    min-height: 82dvh;
+    padding: 28px 16px max(48px, env(safe-area-inset-bottom));
+  }
+
+  .vf-frame {
+    padding: 36px 20px;
+  }
+
+  .vf-corner {
+    width: 68px;
+    height: 68px;
+  }
+
+  .vf-buttons {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .vf-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
 }
