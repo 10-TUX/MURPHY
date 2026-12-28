@@ -1,7 +1,7 @@
 .ea-section {
   position: relative;
   z-index: 5;
-  height: 190vh;
+  height: 155vh;
   background: radial-gradient(
     ellipse at 50% 48%,
     #9ca584 0%,
@@ -131,13 +131,14 @@
   display: block;
   pointer-events: none;
   user-select: none;
-  will-change: transform;
+  transform-origin: center center;
+  will-change: transform, opacity;
 }
 
 .ea-layer-1 { z-index: 1; }
 .ea-layer-2 { z-index: 2; }
 .ea-layer-3 { z-index: 3; }
-.ea-layer-4 { z-index: 4; opacity: 0.96; }
+.ea-layer-4 { z-index: 4; opacity: 0.68; }
 
 .ea-dots-layer {
   position: absolute;

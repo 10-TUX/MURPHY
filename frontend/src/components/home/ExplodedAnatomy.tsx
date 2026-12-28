@@ -63,15 +63,19 @@ const LAYERS: AnatomyLayer[] = [
   },
 ];
 
-// Vertical assembled offsets as % of the 324×725 layer stack height.
-// Visually verified so all 4 translucent parts lock together when closed
-// and glide smoothly apart to their native exploded positions as you scroll.
-const CLOSED_OFFSETS_PCT = {
-  l4: 39.4,
-  l3: 18.5,
-  l2: 1.1,
-  l1: -12.4,
+// Pixel-verified sealed assembly transforms (% of 324×725 stack) so all 4
+// parts lock flush inside the closed translucent shell and glide cleanly to
+// their native exploded positions (0, 0, scale 1) as soon as Section 2 enters.
+const CLOSED_POSE = {
+  l4: { x: 0, y: 38.34, s: 1.0, o: 0.68 },
+  l3: { x: 3.7, y: 9.38, s: 0.72, o: 1.0 },
+  l2: { x: 0, y: -8.55, s: 0.9, o: 1.0 },
+  l1: { x: 0, y: -25.66, s: 1.0, o: 1.0 },
 };
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -104,30 +108,34 @@ function ExplodedAnatomy() {
 
     const applyProgress = (rawProgress: number) => {
       const p = Math.max(0, Math.min(1, rawProgress));
-      // Layers unfold smoothly across p: 0.08 -> 0.68
-      const unfold = prefersReduced
-        ? 1
-        : easeInOutCubic(Math.max(0, Math.min(1, (p - 0.08) / 0.6)));
+      // Responsive ease-out starts unfolding immediately as Section 2 arrives
+      const unfold = prefersReduced ? 1 : easeOutCubic(p);
       const inv = 1 - unfold;
 
-      if (l4Ref.current) {
-        l4Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l4 * inv).toFixed(2)}%, 0)`;
-      }
-      if (l3Ref.current) {
-        l3Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l3 * inv).toFixed(2)}%, 0)`;
-      }
-      if (l2Ref.current) {
-        l2Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l2 * inv).toFixed(2)}%, 0)`;
-      }
-      if (l1Ref.current) {
-        l1Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l1 * inv).toFixed(2)}%, 0)`;
-      }
+      const setLayer = (
+        el: HTMLImageElement | null,
+        pose: { x: number; y: number; s: number; o: number },
+      ) => {
+        if (!el) return;
+        const tx = (pose.x * inv).toFixed(2);
+        const ty = (pose.y * inv).toFixed(2);
+        const sc = (1 + (pose.s - 1) * inv).toFixed(3);
+        el.style.transform = `translate3d(${tx}%, ${ty}%, 0) scale(${sc})`;
+        if (pose.o < 1) {
+          el.style.opacity = (pose.o + (0.98 - pose.o) * unfold).toFixed(3);
+        }
+      };
 
-      // Side callout cards + dots reveal cleanly once the shell starts lifting
+      setLayer(l4Ref.current, CLOSED_POSE.l4);
+      setLayer(l3Ref.current, CLOSED_POSE.l3);
+      setLayer(l2Ref.current, CLOSED_POSE.l2);
+      setLayer(l1Ref.current, CLOSED_POSE.l1);
+
+      // Side callout cards + dots slide cleanly out right as the layers separate
       const cardProgress = prefersReduced
         ? 1
-        : easeInOutCubic(Math.max(0, Math.min(1, (p - 0.34) / 0.42)));
-      const slidePx = ((1 - cardProgress) * 28).toFixed(1);
+        : easeInOutCubic(Math.max(0, Math.min(1, (unfold - 0.42) / 0.5)));
+      const slidePx = ((1 - cardProgress) * 26).toFixed(1);
 
       if (leftColRef.current) {
         leftColRef.current.style.opacity = cardProgress.toFixed(3);
@@ -158,14 +166,16 @@ function ExplodedAnatomy() {
       const isDesktop = window.innerWidth > 980;
 
       if (isDesktop) {
-        // Sticky track: progress runs from when top hits viewport top (0)
-        // through the scrollable pinned distance (track.height - vh)
-        const scrollable = Math.max(1, rect.height - vh);
-        applyProgress(-rect.top / scrollable);
+        // Begin unfolding as soon as Section 2 scrolls into the lower-mid screen
+        // and finish exploding shortly after sticky lock for instant response!
+        const startTop = vh * 0.58;
+        const endTop = -Math.max(1, rect.height - vh) * 0.62;
+        applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
       } else {
-        // Natural unfold on mobile as the model enters from bottom to upper-mid
-        const span = Math.max(1, vh * 0.72);
-        applyProgress((vh * 0.88 - rect.top) / span);
+        // Immediate natural unfold on mobile as the model enters the viewport
+        const startTop = vh * 0.85;
+        const endTop = vh * 0.14;
+        applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
       }
     };
 
