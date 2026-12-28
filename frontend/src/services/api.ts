@@ -16,8 +16,13 @@ import type {
   StatusResponse,
 } from "../types";
 
+const DEFAULT_API_BASE_URL =
+  typeof window !== "undefined" && window.location.hostname
+    ? `${window.location.protocol}//${window.location.hostname}:8000`
+    : "http://localhost:8000";
+
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000"
+  import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL
 ).replace(/\/+$/, "");
 
 async function parseErrorMessage(
