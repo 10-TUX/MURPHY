@@ -1,5 +1,8 @@
-import { useState } from "react";
-import explodedImg from "../../assets/murphy-exploded.webp";
+import { useEffect, useRef, useState } from "react";
+import layer1Base from "../../assets/exploded-l1-base.webp";
+import layer2Pcb from "../../assets/exploded-l2-pcb.webp";
+import layer3Crt from "../../assets/exploded-l3-crt.webp";
+import layer4Shell from "../../assets/exploded-l4-shell.webp";
 import "./ExplodedAnatomy.css";
 
 interface AnatomyLayer {
@@ -42,10 +45,10 @@ const LAYERS: AnatomyLayer[] = [
     title: "PARSER, CHUNKER & VECTOR INDEX",
     subtitle: "Mainboard PCB · AST + FAISS",
     detail:
-      "Python AST parser with safe generic fallback, language-aware chunking (JS/TS/Py/etc.) preserving 1-based line spans, and local/Gemini embeddings stored in FAISS.",
+      "Python AST parser with safe generic fallback, language-aware chunking preserving 1-based line spans, and hybrid BM25 + FAISS retrieval.",
     side: "right",
     topPct: 66,
-    tags: ["Python AST", "FAISS CPU", "1000 / 200 ovlp"],
+    tags: ["Hybrid BM25", "FAISS CPU", "1000 / 200 ovlp"],
   },
   {
     id: "ingest",
@@ -53,122 +56,268 @@ const LAYERS: AnatomyLayer[] = [
     title: "REPOSITORY INGESTION",
     subtitle: "Lower Base Chassis · FastAPI",
     detail:
-      "Accepts .ZIP archives (zip-slip safe + 100 MB cap), local server directories, one-click demo repos, and shallow-cloned public GitHub URLs with full workspace cleanup.",
+      "Accepts .ZIP archives, local server directories, one-click demo repos, and shallow-cloned public GitHub URLs with persistent disk-backed sessions.",
     side: "left",
     topPct: 86,
     tags: [".ZIP", "Local Path", "GitHub Clone"],
   },
 ];
 
+// Vertical assembled offsets as % of the 324×725 layer stack height.
+// Visually verified so all 4 translucent parts lock together when closed
+// and glide smoothly apart to their native exploded positions as you scroll.
+const CLOSED_OFFSETS_PCT = {
+  l4: 39.4,
+  l3: 18.5,
+  l2: 1.1,
+  l1: -12.4,
+};
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 function ExplodedAnatomy() {
   const [activeId, setActiveId] = useState<string>("rag");
+  const trackRef = useRef<HTMLElement>(null);
+  const l1Ref = useRef<HTMLImageElement>(null);
+  const l2Ref = useRef<HTMLImageElement>(null);
+  const l3Ref = useRef<HTMLImageElement>(null);
+  const l4Ref = useRef<HTMLImageElement>(null);
+  const leftColRef = useRef<HTMLDivElement>(null);
+  const rightColRef = useRef<HTMLDivElement>(null);
+  const dotsRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Pure GPU-composited scroll-linked unfolding (ZERO React re-renders!).
+   * - Desktop (>980px): pins the workstation in a sticky viewport while all 4
+   *   hardware layers smoothly separate and side callouts slide outward.
+   * - Mobile (<=980px): unfolds naturally as the section scrolls into view.
+   */
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    const applyProgress = (rawProgress: number) => {
+      const p = Math.max(0, Math.min(1, rawProgress));
+      // Layers unfold smoothly across p: 0.08 -> 0.68
+      const unfold = prefersReduced
+        ? 1
+        : easeInOutCubic(Math.max(0, Math.min(1, (p - 0.08) / 0.6)));
+      const inv = 1 - unfold;
+
+      if (l4Ref.current) {
+        l4Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l4 * inv).toFixed(2)}%, 0)`;
+      }
+      if (l3Ref.current) {
+        l3Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l3 * inv).toFixed(2)}%, 0)`;
+      }
+      if (l2Ref.current) {
+        l2Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l2 * inv).toFixed(2)}%, 0)`;
+      }
+      if (l1Ref.current) {
+        l1Ref.current.style.transform = `translate3d(0, ${(CLOSED_OFFSETS_PCT.l1 * inv).toFixed(2)}%, 0)`;
+      }
+
+      // Side callout cards + dots reveal cleanly once the shell starts lifting
+      const cardProgress = prefersReduced
+        ? 1
+        : easeInOutCubic(Math.max(0, Math.min(1, (p - 0.34) / 0.42)));
+      const slidePx = ((1 - cardProgress) * 28).toFixed(1);
+
+      if (leftColRef.current) {
+        leftColRef.current.style.opacity = cardProgress.toFixed(3);
+        leftColRef.current.style.transform = `translate3d(-${slidePx}px, 0, 0)`;
+        leftColRef.current.style.pointerEvents = cardProgress > 0.45 ? "auto" : "none";
+      }
+      if (rightColRef.current) {
+        rightColRef.current.style.opacity = cardProgress.toFixed(3);
+        rightColRef.current.style.transform = `translate3d(${slidePx}px, 0, 0)`;
+        rightColRef.current.style.pointerEvents = cardProgress > 0.45 ? "auto" : "none";
+      }
+      if (dotsRef.current) {
+        dotsRef.current.style.opacity = cardProgress.toFixed(3);
+      }
+    };
+
+    if (prefersReduced) {
+      applyProgress(1);
+      return;
+    }
+
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
+      const rect = track.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const isDesktop = window.innerWidth > 980;
+
+      if (isDesktop) {
+        // Sticky track: progress runs from when top hits viewport top (0)
+        // through the scrollable pinned distance (track.height - vh)
+        const scrollable = Math.max(1, rect.height - vh);
+        applyProgress(-rect.top / scrollable);
+      } else {
+        // Natural unfold on mobile as the model enters from bottom to upper-mid
+        const span = Math.max(1, vh * 0.72);
+        applyProgress((vh * 0.88 - rect.top) / span);
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   return (
     <section
       id="murphy-anatomy"
+      ref={trackRef}
       className="ea-section"
       aria-label="MURPHY exploded stack anatomy"
     >
-      {/* Subtle oversized background typography for editorial depth */}
-      <div className="ea-bg-type" aria-hidden="true">
-        <div className="ea-bg-row">
-          <span>ARCHITECTURE · ANATOMY · STACK · </span>
-          <span>ARCHITECTURE · ANATOMY · STACK · </span>
-        </div>
-        <div className="ea-bg-row is-reverse">
-          <span>PARSE · CHUNK · EMBED · STREAM · </span>
-          <span>PARSE · CHUNK · EMBED · STREAM · </span>
-        </div>
-      </div>
-
-      <div className="ea-header">
-        <span className="ea-kicker">&gt; STACK_ANATOMY // EXPLODED VIEW</span>
-        <h2 className="ea-title">FOUR LAYERS. ZERO BLACK BOXES.</h2>
-      </div>
-
-      <div className="ea-stage">
-        {/* Left interactive callouts */}
-        <div className="ea-col ea-col-left">
-          {LAYERS.filter((l) => l.side === "left").map((layer) => {
-            const active = activeId === layer.id;
-            return (
-              <button
-                key={layer.id}
-                type="button"
-                className={`ea-card ea-card-left${active ? " is-active" : ""}`}
-                style={{ top: `${layer.topPct}%` }}
-                onMouseEnter={() => setActiveId(layer.id)}
-                onFocus={() => setActiveId(layer.id)}
-                onClick={() => setActiveId(layer.id)}
-              >
-                <div className="ea-card-head">
-                  <span className="ea-code">{layer.code}</span>
-                  <span className="ea-sub">{layer.subtitle}</span>
-                </div>
-                <strong className="ea-card-title">{layer.title}</strong>
-                <p className="ea-card-detail">{layer.detail}</p>
-                <div className="ea-tags">
-                  {layer.tags.map((tag) => (
-                    <span key={tag}>{tag}</span>
-                  ))}
-                </div>
-                <span className="ea-leader ea-leader-right" aria-hidden="true">
-                  <i />
-                </span>
-              </button>
-            );
-          })}
+      <div className="ea-sticky">
+        {/* Subtle oversized background typography for editorial depth */}
+        <div className="ea-bg-type" aria-hidden="true">
+          <div className="ea-bg-row">
+            <span>ARCHITECTURE · ANATOMY · STACK · </span>
+            <span>ARCHITECTURE · ANATOMY · STACK · </span>
+          </div>
+          <div className="ea-bg-row is-reverse">
+            <span>PARSE · CHUNK · EMBED · STREAM · </span>
+            <span>PARSE · CHUNK · EMBED · STREAM · </span>
+          </div>
         </div>
 
-        {/* Center Blender-style exploded isometric translucent computer */}
-        <div className="ea-model-wrap">
-          <img
-            src={explodedImg}
-            alt="Exploded isometric technical diagram of MURPHY translucent CRT computer"
-            className="ea-model-img"
-            draggable={false}
-          />
-          {LAYERS.map((layer) => (
-            <span
-              key={layer.id}
-              className={`ea-axis-dot${activeId === layer.id ? " is-active" : ""}`}
-              style={{ top: `${layer.topPct}%` }}
-              aria-hidden="true"
-            />
-          ))}
+        <div className="ea-header">
+          <span className="ea-kicker">&gt; STACK_ANATOMY // SCROLL TO UNFOLD</span>
+          <h2 className="ea-title">FOUR LAYERS. ZERO BLACK BOXES.</h2>
         </div>
 
-        {/* Right interactive callouts */}
-        <div className="ea-col ea-col-right">
-          {LAYERS.filter((l) => l.side === "right").map((layer) => {
-            const active = activeId === layer.id;
-            return (
-              <button
-                key={layer.id}
-                type="button"
-                className={`ea-card ea-card-right${active ? " is-active" : ""}`}
-                style={{ top: `${layer.topPct}%` }}
-                onMouseEnter={() => setActiveId(layer.id)}
-                onFocus={() => setActiveId(layer.id)}
-                onClick={() => setActiveId(layer.id)}
-              >
-                <span className="ea-leader ea-leader-left" aria-hidden="true">
-                  <i />
-                </span>
-                <div className="ea-card-head">
-                  <span className="ea-code">{layer.code}</span>
-                  <span className="ea-sub">{layer.subtitle}</span>
-                </div>
-                <strong className="ea-card-title">{layer.title}</strong>
-                <p className="ea-card-detail">{layer.detail}</p>
-                <div className="ea-tags">
-                  {layer.tags.map((tag) => (
-                    <span key={tag}>{tag}</span>
-                  ))}
-                </div>
-              </button>
-            );
-          })}
+        <div className="ea-stage">
+          {/* Left interactive callouts */}
+          <div className="ea-col ea-col-left" ref={leftColRef}>
+            {LAYERS.filter((l) => l.side === "left").map((layer) => {
+              const active = activeId === layer.id;
+              return (
+                <button
+                  key={layer.id}
+                  type="button"
+                  className={`ea-card ea-card-left${active ? " is-active" : ""}`}
+                  style={{ top: `${layer.topPct}%` }}
+                  onMouseEnter={() => setActiveId(layer.id)}
+                  onFocus={() => setActiveId(layer.id)}
+                  onClick={() => setActiveId(layer.id)}
+                >
+                  <div className="ea-card-head">
+                    <span className="ea-code">{layer.code}</span>
+                    <span className="ea-sub">{layer.subtitle}</span>
+                  </div>
+                  <strong className="ea-card-title">{layer.title}</strong>
+                  <p className="ea-card-detail">{layer.detail}</p>
+                  <div className="ea-tags">
+                    {layer.tags.map((tag) => (
+                      <span key={tag}>{tag}</span>
+                    ))}
+                  </div>
+                  <span className="ea-leader ea-leader-right" aria-hidden="true">
+                    <i />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Center 4-layer scroll-unfolding translucent computer stack */}
+          <div className="ea-model-wrap">
+            <div className="ea-stack-frame">
+              <img
+                ref={l1Ref}
+                src={layer1Base}
+                alt="MURPHY lower chassis base layer"
+                className="ea-layer ea-layer-1"
+                draggable={false}
+              />
+              <img
+                ref={l2Ref}
+                src={layer2Pcb}
+                alt="MURPHY mainboard PCB layer"
+                className="ea-layer ea-layer-2"
+                draggable={false}
+              />
+              <img
+                ref={l3Ref}
+                src={layer3Crt}
+                alt="MURPHY CRT tube and cassette bay layer"
+                className="ea-layer ea-layer-3"
+                draggable={false}
+              />
+              <img
+                ref={l4Ref}
+                src={layer4Shell}
+                alt="MURPHY translucent outer shell layer"
+                className="ea-layer ea-layer-4"
+                draggable={false}
+              />
+            </div>
+
+            <div className="ea-dots-layer" ref={dotsRef} aria-hidden="true">
+              {LAYERS.map((layer) => (
+                <span
+                  key={layer.id}
+                  className={`ea-axis-dot${activeId === layer.id ? " is-active" : ""}`}
+                  style={{ top: `${layer.topPct}%` }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Right interactive callouts */}
+          <div className="ea-col ea-col-right" ref={rightColRef}>
+            {LAYERS.filter((l) => l.side === "right").map((layer) => {
+              const active = activeId === layer.id;
+              return (
+                <button
+                  key={layer.id}
+                  type="button"
+                  className={`ea-card ea-card-right${active ? " is-active" : ""}`}
+                  style={{ top: `${layer.topPct}%` }}
+                  onMouseEnter={() => setActiveId(layer.id)}
+                  onFocus={() => setActiveId(layer.id)}
+                  onClick={() => setActiveId(layer.id)}
+                >
+                  <span className="ea-leader ea-leader-left" aria-hidden="true">
+                    <i />
+                  </span>
+                  <div className="ea-card-head">
+                    <span className="ea-code">{layer.code}</span>
+                    <span className="ea-sub">{layer.subtitle}</span>
+                  </div>
+                  <strong className="ea-card-title">{layer.title}</strong>
+                  <p className="ea-card-detail">{layer.detail}</p>
+                  <div className="ea-tags">
+                    {layer.tags.map((tag) => (
+                      <span key={tag}>{tag}</span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>
