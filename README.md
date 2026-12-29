@@ -4,6 +4,8 @@
 
 MURPHY is an AI-powered workspace for developers and open-source contributors who need to get up to speed on an unfamiliar repository quickly. Drop in a `.ZIP`, point to a local folder, or paste a public GitHub URL — MURPHY indexes the source code, maps how the files connect, extracts setup commands, and answers questions with exact line-number citations.
 
+![MURPHY blueprint intro to CRT console](docs/assets/intro.gif)
+
 ---
 
 ## The Problem
@@ -32,11 +34,22 @@ MURPHY breaks codebase exploration into three steps:
 ### Ask questions backed by real code
 Chat with the repository over live streaming responses. Every answer cites the specific files and line ranges it came from — click a citation to open the file right at those lines. You can also drag any file from the collapsible IDE-style **Explorer** directly into your message when you want to focus on specific code.
 
+![MURPHY Chat and IDE Explorer workspace](docs/assets/workspace-chat.png)
+
 ### See how the whole repo connects
 Open the **Flow Diagram** tab for a layered, interactive map of the project's modules and imports. Pan and pinch-zoom smoothly, click any module to highlight its **1-hop / 2-hop blast radius** (what depends on it and what it depends on), and export the graph as **SVG** or **2× PNG**.
 
+![MURPHY interactive architecture flow diagram](docs/assets/workspace-flow.png)
+
 ### Onboard without burning tokens
 The **Onboarding** tab inspects your repository's README, manifests, and CI workflows statically — no LLM call needed — and gives you copy-ready setup, run, test, and lint commands that you can download as Markdown.
+
+![MURPHY zero-LLM onboarding pack](docs/assets/workspace-onboarding.png)
+
+### Four layers, zero black boxes
+Scroll through the home page to unfold the entire architecture from an assembled hardware unit into its four transparent layers — ingestion, hybrid parser/index, streaming RAG engine, and React UI.
+
+![MURPHY assembled to exploded stack anatomy](docs/assets/anatomy-unfold.gif)
 
 ### Plan fixes & review PRs
 - **Issue Plan** — Paste a public GitHub issue URL or bug description to pinpoint relevant files, detect related tests, and generate a concrete step-by-step fix checklist.
