@@ -264,8 +264,8 @@ function HomePage() {
 
     const writeScroll = (y: number) => {
       prevWrittenY = lastWrittenY;
-      lastWrittenY = Math.round(y);
-      window.scrollTo({ top: lastWrittenY, behavior: "instant" });
+      lastWrittenY = y;
+      window.scrollTo({ top: y, behavior: "instant" });
     };
 
     const stopSmooth = () => {
@@ -281,24 +281,24 @@ function HomePage() {
     };
 
     const smoothTick = (now: number) => {
-      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 1 / 60;
+      const dt = lastTime ? Math.min(0.034, (now - lastTime) / 1000) : 1 / 60;
       lastTime = now;
       const diff = targetY - currentY;
 
-      if (Math.abs(diff) < 0.5) {
+      if (Math.abs(diff) < 0.25) {
         currentY = targetY;
         writeScroll(currentY);
-        update(lastWrittenY);
+        update(currentY);
         smoothRaf = 0;
         lastTime = 0;
         return;
       }
 
-      // Exponential smoothing independent of 60Hz / 120Hz / 144Hz refresh rate
-      const factor = 1 - Math.exp(-10.5 * dt);
+      // Soft, plush Lenis-like exponential glide (uniform across 60/120/144Hz)
+      const factor = 1 - Math.exp(-5.8 * dt);
       currentY += diff * factor;
       writeScroll(currentY);
-      update(lastWrittenY);
+      update(currentY);
       smoothRaf = window.requestAnimationFrame(smoothTick);
     };
 
@@ -307,7 +307,7 @@ function HomePage() {
       if (prefersReduced) {
         currentY = targetY;
         writeScroll(currentY);
-        update(lastWrittenY);
+        update(currentY);
         return;
       }
       if (!smoothRaf) {
@@ -349,7 +349,7 @@ function HomePage() {
       // Ignore async scroll events emitted by our own smoothTick writeScroll()
       if (
         smoothRaf &&
-        (Math.abs(sy - lastWrittenY) <= 4 || Math.abs(sy - prevWrittenY) <= 4)
+        (Math.abs(sy - lastWrittenY) <= 6 || Math.abs(sy - prevWrittenY) <= 6)
       ) {
         return;
       }

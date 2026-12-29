@@ -6,7 +6,7 @@ interface MurphyIntroProps {
   onComplete: () => void;
 }
 
-type IntroPhase = "static" | "tune" | "hold" | "exit" | "done";
+type IntroPhase = "wireframe" | "fill" | "hold" | "static" | "poweroff" | "done";
 
 type CornerPosition = "tl" | "tr" | "bl" | "br";
 
@@ -97,7 +97,7 @@ function CornerBracket({ position }: { position: CornerPosition }) {
 }
 
 function MurphyIntro({ onComplete }: MurphyIntroProps) {
-  const [phase, setPhase] = useState<IntroPhase>("static");
+  const [phase, setPhase] = useState<IntroPhase>("wireframe");
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia(
@@ -110,13 +110,14 @@ function MurphyIntro({ onComplete }: MurphyIntroProps) {
     }
 
     const timers = [
-      window.setTimeout(() => setPhase("tune"), 520),
-      window.setTimeout(() => setPhase("hold"), 1280),
-      window.setTimeout(() => setPhase("exit"), 2380),
+      window.setTimeout(() => setPhase("fill"), 1100),
+      window.setTimeout(() => setPhase("hold"), 1850),
+      window.setTimeout(() => setPhase("static"), 2550),
+      window.setTimeout(() => setPhase("poweroff"), 3020),
       window.setTimeout(() => {
         setPhase("done");
         onComplete();
-      }, 2920),
+      }, 3620),
     ];
 
     return () => {
@@ -137,13 +138,23 @@ function MurphyIntro({ onComplete }: MurphyIntroProps) {
       aria-label="MURPHY intro animation"
       onClick={onComplete}
     >
-      {/* Main sage broadcast canvas tuning in from white static → full color */}
+      {/* Black backing revealed as the CRT collapses inward */}
+      <div className="intro-void" aria-hidden="true" />
+
+      {/* Main broadcast canvas: blueprint drafting grid -> sage fill -> static TV collapse */}
       <div className="intro-screen">
+        {/* Warm drafting paper + ruled graph grid (shown during wireframe phase) */}
+        <div className="intro-blueprint-bg" aria-hidden="true" />
+
         {/* Organic film/grain texture */}
         <div className="intro-grain" aria-hidden="true" />
 
         {/* Subtle analog scanlines */}
         <div className="intro-scanlines" aria-hidden="true" />
+
+        {/* Heavy analog static burst overlay (intensifies during `static` phase) */}
+        <div className="intro-static-burst" aria-hidden="true" />
+        <div className="intro-hum-bar" aria-hidden="true" />
 
         {/* Exact 4-corner technical viewfinder borders */}
         <CornerBracket position="tl" />
@@ -151,16 +162,21 @@ function MurphyIntro({ onComplete }: MurphyIntroProps) {
         <CornerBracket position="bl" />
         <CornerBracket position="br" />
 
-        {/* Center MURPHY wordmark */}
+        {/* Center MURPHY wordmark: crisp vector wireframe outlines drawn first,
+            then filled cleanly left-to-right with the final two-tone colors */}
         <div className="intro-center">
-          <MurphyWordmark className="intro-wordmark" />
+          <MurphyWordmark className="intro-wordmark-wire" variant="wireframe" />
+          <div className="intro-wordmark-fill-clip">
+            <MurphyWordmark className="intro-wordmark" />
+          </div>
         </div>
 
-        {/* White static snow overlay — starts bright white & clears into color */}
-        <div className="intro-white-wash" aria-hidden="true" />
-        <div className="intro-static-burst" aria-hidden="true" />
-        <div className="intro-hum-bar" aria-hidden="true" />
+        {/* Bright phosphor collapse beam flash */}
+        <div className="intro-collapse-line" aria-hidden="true" />
       </div>
+
+      {/* Tiny white center dot fading out on power-off */}
+      <div className="intro-poweroff-dot" aria-hidden="true" />
 
       <button
         type="button"
