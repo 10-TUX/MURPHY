@@ -173,26 +173,32 @@ function ExplodedAnatomy() {
       return;
     }
 
-    const computeProgress = () => {
+    // Cache layout geometry once on mount/resize — ZERO getBoundingClientRect()
+    // forced layout reads inside scroll frames!
+    let trackTopDoc = 0;
+    let trackHeight = 1;
+    let vh = window.innerHeight;
+    let isDesktop = window.innerWidth > 980;
+
+    const measure = () => {
+      vh = window.innerHeight;
+      isDesktop = window.innerWidth > 980;
       const rect = track.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const isDesktop = window.innerWidth > 980;
-
-      if (isDesktop) {
-        // Stay 100% assembled until Section 2 locks at the top (rect.top <= 0),
-        // then unfold cleanly across the sticky scroll range.
-        const scrollable = Math.max(1, rect.height - vh);
-        return clamp01(-rect.top / scrollable);
-      }
-
-      // Mobile: stay assembled until comfortably in view, then unfold smoothly
-      const startTop = vh * 0.46;
-      const endTop = -vh * 0.16;
-      return clamp01((startTop - rect.top) / Math.max(1, startTop - endTop));
+      trackTopDoc = rect.top + window.scrollY;
+      trackHeight = rect.height;
     };
 
-    // Locked 1:1 to HomePage's unified dt-normalized smooth scroll loop so
-    // Section 2 feels 100% cohesive with Sections 1, 3, and 4 (no double lag!).
+    const computeProgress = () => {
+      const rectTop = trackTopDoc - window.scrollY;
+      if (isDesktop) {
+        const scrollable = Math.max(1, trackHeight - vh);
+        return clamp01(-rectTop / scrollable);
+      }
+      const startTop = vh * 0.46;
+      const endTop = -vh * 0.16;
+      return clamp01((startTop - rectTop) / Math.max(1, startTop - endTop));
+    };
+
     let rafId = 0;
 
     const update = () => {
@@ -204,12 +210,22 @@ function ExplodedAnatomy() {
       if (!rafId) rafId = window.requestAnimationFrame(update);
     };
 
+    const onResize = () => {
+      measure();
+      update();
+    };
+
+    const ro = new ResizeObserver(onResize);
+    ro.observe(track);
+
+    measure();
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
+      ro.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);

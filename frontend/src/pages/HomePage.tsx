@@ -14,34 +14,12 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function canScrollWithin(target: EventTarget | null, deltaY: number): boolean {
-  let node = target instanceof HTMLElement ? target : null;
-  while (node && node !== document.body && node !== document.documentElement) {
-    const style = window.getComputedStyle(node);
-    const overflowY = style.overflowY;
-    if (
-      (overflowY === "auto" || overflowY === "scroll") &&
-      node.scrollHeight > node.clientHeight + 1
-    ) {
-      if (deltaY > 0 && node.scrollTop + node.clientHeight < node.scrollHeight - 1) {
-        return true;
-      }
-      if (deltaY < 0 && node.scrollTop > 0) {
-        return true;
-      }
-    }
-    node = node.parentElement;
-  }
-  return false;
-}
-
 function HomePage() {
   const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
   const orangeTrackRef = useRef<HTMLDivElement>(null);
   const hudPctRef = useRef<HTMLSpanElement>(null);
   const ctaBtnRef = useRef<HTMLButtonElement>(null);
-  const scrollToYRef = useRef<((y: number) => void) | null>(null);
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     try {
@@ -92,10 +70,6 @@ function HomePage() {
     if (!root || !track || !wipe || !content) return;
 
     const pctEls = Array.from(root.querySelectorAll<HTMLElement>("[data-scroll-pct]"));
-
-    const prefersReduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
 
     let rafId = 0;
     let lastPct = -1;
@@ -252,122 +226,14 @@ function HomePage() {
       }
     };
 
-    // Unified frame-rate-independent smooth wheel scrolling (desktop only;
-    // mobile touch momentum stays 100% native 120Hz hardware-accelerated).
-    let targetY = window.scrollY;
-    let currentY = window.scrollY;
-    let lastWrittenY = window.scrollY;
-    let prevWrittenY = window.scrollY;
-    let smoothRaf = 0;
-    let lastTime = 0;
-    const clampScroll = (y: number) => Math.max(0, Math.min(maxScroll, y));
-
-    const writeScroll = (y: number) => {
-      prevWrittenY = lastWrittenY;
-      lastWrittenY = y;
-      window.scrollTo({ top: y, behavior: "instant" });
-    };
-
-    const stopSmooth = () => {
-      if (smoothRaf) {
-        window.cancelAnimationFrame(smoothRaf);
-        smoothRaf = 0;
-        lastTime = 0;
-      }
-      currentY = window.scrollY;
-      targetY = window.scrollY;
-      lastWrittenY = window.scrollY;
-      prevWrittenY = window.scrollY;
-    };
-
-    const smoothTick = (now: number) => {
-      const dt = lastTime ? Math.min(0.034, (now - lastTime) / 1000) : 1 / 60;
-      lastTime = now;
-      const diff = targetY - currentY;
-
-      if (Math.abs(diff) < 0.25) {
-        currentY = targetY;
-        writeScroll(currentY);
-        update(currentY);
-        smoothRaf = 0;
-        lastTime = 0;
-        return;
-      }
-
-      // Soft, plush Lenis-like exponential glide (uniform across 60/120/144Hz)
-      const factor = 1 - Math.exp(-5.8 * dt);
-      currentY += diff * factor;
-      writeScroll(currentY);
-      update(currentY);
-      smoothRaf = window.requestAnimationFrame(smoothTick);
-    };
-
-    const startSmoothTo = (nextTarget: number) => {
-      targetY = clampScroll(nextTarget);
-      if (prefersReduced) {
-        currentY = targetY;
-        writeScroll(currentY);
-        update(currentY);
-        return;
-      }
-      if (!smoothRaf) {
-        lastTime = 0;
-        smoothRaf = window.requestAnimationFrame(smoothTick);
-      }
-    };
-
-    scrollToYRef.current = startSmoothTo;
-
-    const onWheel = (event: WheelEvent) => {
-      if (prefersReduced || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (canScrollWithin(event.target, event.deltaY)) return;
-
-      event.preventDefault();
-      const mult =
-        event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? vh : 1;
-      const delta = event.deltaY * mult;
-      startSmoothTo(targetY + delta);
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      const navKeys = [
-        "ArrowUp",
-        "ArrowDown",
-        "PageUp",
-        "PageDown",
-        "Home",
-        "End",
-        " ",
-      ];
-      if (navKeys.includes(event.key)) {
-        stopSmooth();
-      }
-    };
-
+    // Native GPU compositor scrolling: zero wheel hijacking, zero main-thread
+    // scrollTo() contention, zero layout reads inside scroll frames.
     const onScroll = () => {
-      const sy = window.scrollY;
-      // Ignore async scroll events emitted by our own smoothTick writeScroll()
-      if (
-        smoothRaf &&
-        (Math.abs(sy - lastWrittenY) <= 6 || Math.abs(sy - prevWrittenY) <= 6)
-      ) {
-        return;
-      }
-      // User moved scroll via scrollbar drag, keyboard nav, or native mobile touch
-      if (smoothRaf) {
-        stopSmooth();
-      } else {
-        currentY = sy;
-        targetY = sy;
-        lastWrittenY = sy;
-        prevWrittenY = sy;
-      }
       if (!rafId) rafId = window.requestAnimationFrame(() => update(window.scrollY));
     };
 
     const onResize = () => {
       measure();
-      stopSmooth();
       update(window.scrollY);
     };
 
@@ -376,19 +242,13 @@ function HomePage() {
 
     measure();
     update(window.scrollY);
-    window.addEventListener("wheel", onWheel, { passive: false });
-    window.addEventListener("keydown", onKeyDown, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
     return () => {
-      scrollToYRef.current = null;
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       ro.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
-      if (smoothRaf) window.cancelAnimationFrame(smoothRaf);
     };
   }, []);
 
@@ -403,11 +263,7 @@ function HomePage() {
 
   const scrollToUploader = useCallback((mode?: "zip" | "local" | "github") => {
     if (mode) setUploadMode(mode);
-    if (scrollToYRef.current) {
-      scrollToYRef.current(0);
-    } else {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
     window.setTimeout(() => {
       const target = document.querySelector<HTMLElement>(
         ".hw-screen-overlay input:not([type='hidden']), .hw-screen-overlay [role='button']",
