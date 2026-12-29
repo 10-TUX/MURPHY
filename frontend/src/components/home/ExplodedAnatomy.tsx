@@ -63,14 +63,13 @@ const LAYERS: AnatomyLayer[] = [
   },
 ];
 
-// Pixel-verified sealed assembly transforms (% of 324×725 stack) so all 4
-// parts lock flush inside the closed translucent shell and glide cleanly to
-// their native exploded positions (0, 0, scale 1) as soon as Section 2 enters.
+// Crisp zero-overlap compact stack poses (% of 324×725 stack) at native scale 1.0
+// and opacity 1.0 — zero ghosting or double-exposed edges across the CRT glass.
 const CLOSED_POSE = {
-  l4: { x: 0, y: 38.34, s: 1.0, o: 0.68 },
-  l3: { x: 3.7, y: 9.38, s: 0.72, o: 1.0 },
-  l2: { x: 0, y: -8.55, s: 0.9, o: 1.0 },
-  l1: { x: 0, y: -25.66, s: 1.0, o: 1.0 },
+  l4: { x: 0, y: 10.2, s: 1.0, o: 1.0 },
+  l3: { x: 0, y: 5.0, s: 1.0, o: 1.0 },
+  l2: { x: 0, y: -2.2, s: 1.0, o: 1.0 },
+  l1: { x: 0, y: -6.3, s: 1.0, o: 1.0 },
 };
 
 function easeInOutQuad(t: number): number {
@@ -117,13 +116,8 @@ function ExplodedAnatomy() {
         pose: { x: number; y: number; s: number; o: number },
       ) => {
         if (!el) return;
-        const tx = (pose.x * inv).toFixed(2);
         const ty = (pose.y * inv).toFixed(2);
-        const sc = (1 + (pose.s - 1) * inv).toFixed(3);
-        el.style.transform = `translate3d(${tx}%, ${ty}%, 0) scale(${sc})`;
-        if (pose.o < 1) {
-          el.style.opacity = (pose.o + (0.98 - pose.o) * unfold).toFixed(3);
-        }
+        el.style.transform = `translate3d(0, ${ty}%, 0)`;
       };
 
       setLayer(l4Ref.current, CLOSED_POSE.l4);
