@@ -194,7 +194,11 @@ def test_upload_local_repository_creates_session(tmp_path, mock_indexing_service
     mock_indexing_service.build_rag_service.assert_called_once()
     call_args = mock_indexing_service.build_rag_service.call_args
     assert call_args.args[0] == tmp_path.resolve()
-    assert "persist_dir" in call_args.kwargs
+    from app.core.config import get_settings
+    if get_settings().persist_sessions:
+        assert "persist_dir" in call_args.kwargs
+    else:
+        assert "persist_dir" not in call_args.kwargs
 
 
 def test_upload_zip_repository_keeps_workspace_alive(mock_indexing_service):
@@ -230,7 +234,11 @@ def test_upload_zip_repository_keeps_workspace_alive(mock_indexing_service):
     mock_indexing_service.build_rag_service.assert_called_once()
     call_args = mock_indexing_service.build_rag_service.call_args
     assert call_args.args[0] == session.repository_path
-    assert "persist_dir" in call_args.kwargs
+    from app.core.config import get_settings
+    if get_settings().persist_sessions:
+        assert "persist_dir" in call_args.kwargs
+    else:
+        assert "persist_dir" not in call_args.kwargs
 
 
 def test_upload_then_query_uses_created_session():
