@@ -125,6 +125,8 @@ def discover_files(repository_path: str | Path) -> list[Path]:
         ".vscode",
         ".idea",
         ".env",
+        "uploads",
+        "vectorstore",
     }
     discovered_files = []
 

@@ -64,6 +64,16 @@ def _find_workflow_files(repo_root: Path) -> list[Path]:
     )
 
 
+def _strip_inline_markdown(text: str) -> str:
+    """Remove lightweight inline Markdown markers so plain-text cards render cleanly."""
+    clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    clean = re.sub(r"\*\*([^*]+)\*\*", r"\1", clean)
+    clean = re.sub(r"__([^_]+)__", r"\1", clean)
+    clean = re.sub(r"`([^`]+)`", r"\1", clean)
+    clean = clean.replace("**", "").strip()
+    return clean
+
+
 def _extract_readme_summary(text: str) -> str:
     for line in text.splitlines():
         stripped = line.strip()
@@ -72,8 +82,9 @@ def _extract_readme_summary(text: str) -> str:
         # Skip bare directory names / headings like "GoogleSolutionChallenge/"
         if stripped.endswith("/") and " " not in stripped:
             continue
-        if len(stripped) >= 28 and " " in stripped:
-            return stripped[:240]
+        plain = _strip_inline_markdown(stripped)
+        if len(plain) >= 28 and " " in plain:
+            return plain[:240]
     return ""
 
 
@@ -82,14 +93,14 @@ def _extract_contributing_notes(text: str) -> list[str]:
     for line in text.splitlines():
         stripped = line.strip()
         if stripped.startswith(("- ", "* ")) and 12 <= len(stripped) <= 180:
-            clean = stripped[2:].strip()
+            clean = _strip_inline_markdown(stripped[2:].strip())
             if any(
                 k in clean.lower()
                 for k in ("pr", "pull request", "branch", "commit", "test", "lint", "issue", "fork", "style", "format")
             ):
                 notes.append(clean)
         elif re.match(r"^\d+\.\s+", stripped) and 12 <= len(stripped) <= 180:
-            notes.append(re.sub(r"^\d+\.\s+", "", stripped))
+            notes.append(_strip_inline_markdown(re.sub(r"^\d+\.\s+", "", stripped)))
         if len(notes) >= 6:
             break
     return notes

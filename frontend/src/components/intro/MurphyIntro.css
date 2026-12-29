@@ -161,10 +161,10 @@
 .intro-corner-bl .intro-coord-h { bottom: 10.5%; left: 56.9%; transform: translateX(-50%); }
 .intro-corner-br .intro-coord-h { bottom: 10.5%; right: 56.9%; transform: translateX(50%); }
 
-.intro-corner-tl .intro-coord-v { top: 35%; left: 11.5%; transform: translateY(-50%); }
-.intro-corner-tr .intro-coord-v { top: 35%; right: 11.5%; transform: translateY(-50%); }
-.intro-corner-bl .intro-coord-v { bottom: 35%; left: 11.5%; transform: translateY(50%); }
-.intro-corner-br .intro-coord-v { bottom: 35%; right: 11.5%; transform: translateY(50%); }
+.intro-corner-tl .intro-coord-v { top: 35%; left: 19.5%; transform: translateY(-50%); }
+.intro-corner-tr .intro-coord-v { top: 35%; right: 19.5%; transform: translateY(-50%); }
+.intro-corner-bl .intro-coord-v { bottom: 35%; left: 19.5%; transform: translateY(50%); }
+.intro-corner-br .intro-coord-v { bottom: 35%; right: 19.5%; transform: translateY(50%); }
 
 /* =========================================
    CENTER WORDMARK (WIREFRAME -> FILLED)
