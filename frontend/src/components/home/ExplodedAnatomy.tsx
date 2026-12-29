@@ -63,13 +63,13 @@ const LAYERS: AnatomyLayer[] = [
   },
 ];
 
-// Crisp zero-overlap compact stack poses (% of 324×725 stack) at native scale 1.0
-// and opacity 1.0 — zero ghosting or double-exposed edges across the CRT glass.
-const CLOSED_POSE = {
-  l4: { x: 0, y: 10.2, s: 1.0, o: 1.0 },
-  l3: { x: 0, y: 5.0, s: 1.0, o: 1.0 },
-  l2: { x: 0, y: -2.2, s: 1.0, o: 1.0 },
-  l1: { x: 0, y: -6.3, s: 1.0, o: 1.0 },
+// Clean zero-overlap compact stack -> wide exploded CAD positions (% of 324×725).
+// Full native scale 1.0 & opacity 1.0 throughout for zero ghosting/artifacts.
+const LAYER_TRAVEL = {
+  l4: { closed: 10.2, open: -4.2 },
+  l3: { closed: 5.0, open: -1.2 },
+  l2: { closed: -2.2, open: 1.4 },
+  l1: { closed: -6.3, open: 4.0 },
 };
 
 function easeInOutQuad(t: number): number {
@@ -107,28 +107,30 @@ function ExplodedAnatomy() {
 
     const applyProgress = (rawProgress: number) => {
       const p = Math.max(0, Math.min(1, rawProgress));
-      // Smooth symmetric unfold once Section 2 actually settles into view
-      const unfold = prefersReduced ? 1 : easeInOutQuad(p);
-      const inv = 1 - unfold;
+      // Hold compact across p: 0.00 -> 0.12 so the eye registers it first,
+      // then smoothly unfold across p: 0.12 -> 0.72, holding open after.
+      const unfold = prefersReduced
+        ? 1
+        : easeInOutQuad(Math.max(0, Math.min(1, (p - 0.12) / 0.6)));
 
       const setLayer = (
         el: HTMLImageElement | null,
-        pose: { x: number; y: number; s: number; o: number },
+        travel: { closed: number; open: number },
       ) => {
         if (!el) return;
-        const ty = (pose.y * inv).toFixed(2);
-        el.style.transform = `translate3d(0, ${ty}%, 0)`;
+        const ty = travel.closed + (travel.open - travel.closed) * unfold;
+        el.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0)`;
       };
 
-      setLayer(l4Ref.current, CLOSED_POSE.l4);
-      setLayer(l3Ref.current, CLOSED_POSE.l3);
-      setLayer(l2Ref.current, CLOSED_POSE.l2);
-      setLayer(l1Ref.current, CLOSED_POSE.l1);
+      setLayer(l4Ref.current, LAYER_TRAVEL.l4);
+      setLayer(l3Ref.current, LAYER_TRAVEL.l3);
+      setLayer(l2Ref.current, LAYER_TRAVEL.l2);
+      setLayer(l1Ref.current, LAYER_TRAVEL.l1);
 
       // Side callout cards + dots slide cleanly out right as the layers separate
       const cardProgress = prefersReduced
         ? 1
-        : easeInOutCubic(Math.max(0, Math.min(1, (unfold - 0.42) / 0.5)));
+        : easeInOutCubic(Math.max(0, Math.min(1, (unfold - 0.32) / 0.58)));
       const slidePx = ((1 - cardProgress) * 26).toFixed(1);
 
       if (leftColRef.current) {
@@ -160,16 +162,14 @@ function ExplodedAnatomy() {
       const isDesktop = window.innerWidth > 980;
 
       if (isDesktop) {
-        // Goldilocks timing: stay sealed while entering, start gliding apart
-        // right as Section 2 reaches view (rect.top <= 0.16 * vh), and finish
-        // comfortably before the orange curtain arrives.
-        const startTop = vh * 0.16;
-        const endTop = -Math.max(1, rect.height - vh) * 0.68;
-        applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
+        // Stay 100% compact until Section 2 locks at the top (rect.top <= 0),
+        // then unfold cleanly across the sticky scroll range.
+        const scrollable = Math.max(1, rect.height - vh);
+        applyProgress(-rect.top / scrollable);
       } else {
-        // Mobile: stay closed until mostly visible, then unfold cleanly
-        const startTop = vh * 0.52;
-        const endTop = -vh * 0.08;
+        // Mobile: stay compact until near center, then unfold cleanly
+        const startTop = vh * 0.42;
+        const endTop = -vh * 0.14;
         applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
       }
     };
