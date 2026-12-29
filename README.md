@@ -1,80 +1,75 @@
-# MURPHY — AI Codebase Assistant
+# MURPHY
 
-> Understand, map, and contribute to unfamiliar repositories using hybrid RAG, live streaming citations, static architecture graphs, and open-source contributor tooling.
+**Understand any codebase before writing your first line of code.**
 
----
-
-## Features
-
-| Area | What it does |
-| --- | --- |
-| **Repository Intake** | Ingest a `.ZIP` archive, local directory path, shallow-cloned public GitHub URL, or the built-in one-click demo repository. Skips lockfiles, minified bundles, and files over 512 KB for fast indexing. |
-| **Chat (`CHAT`)** | Hybrid **BM25 + FAISS** retrieval fused with Reciprocal Rank Fusion (RRF), **SSE token streaming**, strict 1-based line-range citations, and per-session conversation history. |
-| **IDE Explorer (`EXPLORER`)** | VS Code-style collapsible file tree with syntax-highlighted source preview drawer, citation line highlighting, and **drag-and-drop file attachments** into chat. |
-| **Flow Diagram (`FLOW DIAGRAM`)** | Static dependency graph supporting **Python, JS/TS, C/C++, Go, Rust, and Java**, with smooth wheel-to-pan & pinch-to-zoom, **1-hop / 2-hop blast-radius highlighting**, and **SVG / 2× PNG export**. |
-| **Onboarding (`ONBOARDING`)** | Zero-LLM extractor that reads `README`, `package.json`, `Makefile`, `CMakeLists.txt`, and GitHub Actions workflows into setup, run, test, and lint commands — exportable as Markdown. |
-| **Issue Planner (`ISSUE PLAN`)** | Paste a public GitHub issue URL or bug report to identify target files, related tests, and a grounded step-by-step PR checklist. |
-| **PR Reviewer (`PR REVIEW`)** | Review a public GitHub PR URL or pasted `git diff` against the indexed repository, surfacing change summaries, edge-case risks, and missing test coverage. |
-| **Persistent Sessions** | Disk-backed session registry (`vectorstore/sessions/registry.json`) that restores indexed workspaces across server restarts and cleans up on delete. |
-| **Mobile-Ready UI** | Responsive layout with `100dvh`, safe-area insets, touch pinch-zoom diagrams, and a slide-over `EXPLORER` drawer. |
+MURPHY is an AI-powered workspace for developers and open-source contributors who need to get up to speed on an unfamiliar repository quickly. Drop in a `.ZIP`, point to a local folder, or paste a public GitHub URL — MURPHY indexes the source code, maps how the files connect, extracts setup commands, and answers questions with exact line-number citations.
 
 ---
 
-## Architecture
+## The Problem
 
-```text
-  Home Console (React 19 + Vite)          Workspace Tabs
-  ┌──────────────────────────────┐        ┌────────────────────────────────────────┐
-  │ .ZIP / Local Path / GitHub   │───────▶│ CHAT · FLOW DIAGRAM · ONBOARDING       │
-  │ Demo Repo / Saved Sessions   │        │ ISSUE PLAN · PR REVIEW · EXPLORER      │
-  └──────────────┬───────────────┘        └───────────────────┬────────────────────┘
-                 │                                            │ REST + SSE
-                 ▼                                            ▼
-  FastAPI Backend (main.py)
-  ├── /api/repo/upload · /api/repo/demo     → Repository scanner, filtering & shallow git clone
-  ├── Parsing & Chunking                    → Python AST + generic parser (line-span preserving)
-  ├── Indexing & Retrieval                  → FAISS vector store + BM25 index (RRF hybrid search)
-  ├── /api/query · /api/query/stream        → Repository overview + grounded Gemini SSE streaming
-  ├── /api/architecture                     → 6-language import/symbol graph & layer layout
-  ├── /api/onboarding                       → Zero-LLM setup / run / test / lint extractor
-  ├── /api/issue-plan · /api/pr-review      → Contributor issue planning & diff review
-  └── /api/files · /api/history · /api/sessions · /api/status
-```
+Jumping into a new repository usually means hours of guesswork:
+- Reading dozens of files just to trace how a single request or feature flows.
+- Hunting through `README`, `package.json`, `Makefile`, and CI files to figure out how to run and test the project.
+- Guessing which files are affected by a bug report or pull request — and hoping you didn't miss an edge case or test.
+
+Generic AI chat tools don't solve this well on their own: they hallucinate file paths, lose track of exact lines, and miss the broader structure of the project.
+
+## How MURPHY Works
+
+MURPHY breaks codebase exploration into three steps:
+
+1. **Ingest & Parse** — Scans your repository (skipping noise like `node_modules`, lockfiles, minified bundles, and oversized vendored files) and parses source code into chunks that preserve **exact 1-based line ranges**.
+2. **Map & Index** — Builds two things in parallel:
+   - A **hybrid search index** combining keyword matching (BM25) with semantic similarity (FAISS) so both exact symbol lookups *and* conceptual questions ("how does auth work?") find the right code.
+   - A **static dependency graph** tracing imports and symbols across Python, JavaScript/TypeScript, C/C++, Go, Rust, and Java — with zero LLM calls required.
+3. **Explore & Contribute** — Opens everything inside one workspace where every answer streams live and links back to the actual source lines.
 
 ---
 
-## Tech Stack
+## What You Can Do
 
-| Layer | Technology |
-| --- | --- |
-| **Backend** | Python 3.12+, FastAPI, Uvicorn, Pydantic Settings |
-| **AI & RAG** | LangChain, Google Gemini (`gemini-3.5-flash-lite`), pure-Python BM25 + RRF |
-| **Embeddings & Vector Store** | HuggingFace `sentence-transformers/all-MiniLM-L6-v2` (local CPU default) or Gemini Embeddings, FAISS CPU |
-| **Frontend** | React 19, TypeScript, Vite 8, React Router, Lucide Icons, Prism syntax highlighting |
-| **Testing & CI** | Pytest (169 collected tests), ESLint, TypeScript (`tsc -b`), GitHub Actions |
-| **Deployment** | Docker & Docker Compose |
+### Ask questions backed by real code
+Chat with the repository over live streaming responses. Every answer cites the specific files and line ranges it came from — click a citation to open the file right at those lines. You can also drag any file from the collapsible IDE-style **Explorer** directly into your message when you want to focus on specific code.
+
+### See how the whole repo connects
+Open the **Flow Diagram** tab for a layered, interactive map of the project's modules and imports. Pan and pinch-zoom smoothly, click any module to highlight its **1-hop / 2-hop blast radius** (what depends on it and what it depends on), and export the graph as **SVG** or **2× PNG**.
+
+### Onboard without burning tokens
+The **Onboarding** tab inspects your repository's README, manifests, and CI workflows statically — no LLM call needed — and gives you copy-ready setup, run, test, and lint commands that you can download as Markdown.
+
+### Plan fixes & review PRs
+- **Issue Plan** — Paste a public GitHub issue URL or bug description to pinpoint relevant files, detect related tests, and generate a concrete step-by-step fix checklist.
+- **PR Review** — Paste a public GitHub PR URL or `git diff` to get a summary of changes, potential edge-case risks, and missing test coverage warnings grounded in the indexed repo.
+
+### Pick up where you left off
+Indexed sessions are persisted on disk so you don't have to re-index the same repository every time you restart the server. Don't have a repo handy? Load the built-in sample project in one click.
 
 ---
 
-## Quick Start
+## Key Design Decisions
 
-### Prerequisites
+Rather than stacking buzzwords, each piece of the stack solves a specific problem:
 
-- Python **3.10+** (3.12 recommended; matches `Dockerfile`)
-- Node.js **20+** & npm
-- `git` (for shallow-cloning public GitHub URLs)
-- A [Google Gemini API key](https://aistudio.google.com/apikey)
+- **BM25 + FAISS (Hybrid Retrieval):** Vector search alone struggles with exact function names, error codes, and config keys; keyword search alone misses conceptual questions. Fusing both with Reciprocal Rank Fusion handles both cleanly.
+- **Local Embeddings by Default:** Uses `all-MiniLM-L6-v2` on CPU out of the box so indexing works without paying for embedding API calls (you can switch to Gemini embeddings in `.env` anytime).
+- **Static Analysis Where Possible:** Dependency graphs and onboarding commands are parsed deterministically without an LLM — making them fast, reproducible, and free to run.
+- **Strict Grounding & Streaming:** Prompts require line-range citations from retrieved snippets, and responses stream over Server-Sent Events (SSE) so answers feel immediate.
 
-### 1. Clone & configure environment
+---
+
+## Getting Started
+
+**Requirements:** Python 3.10+ (3.12 recommended), Node.js 20+, `git`, and a [Google Gemini API key](https://aistudio.google.com/apikey).
 
 ```bash
 git clone https://github.com/10-TUX/MURPHY.git
 cd MURPHY
 cp .env.example .env
-# Edit .env and set GOOGLE_API_KEY
+# Add your GOOGLE_API_KEY in .env
 ```
 
-### 2. Run the backend (FastAPI)
+**Start the backend:**
 
 ```bash
 python -m venv venv
@@ -84,114 +79,30 @@ pip install -r requirements.txt
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Interactive OpenAPI docs: **http://localhost:8000/docs**
-
-### 3. Run the frontend (React + Vite)
+**Start the frontend:**
 
 ```bash
 npm --prefix frontend install
 npm --prefix frontend run dev
 ```
 
-App UI: **http://localhost:5173/**
+Open **http://localhost:5173/** to use MURPHY, or **http://localhost:8000/docs** for the interactive API reference.
 
-> **Testing on your phone (same Wi-Fi):** run both servers with `--host 0.0.0.0` (e.g. `npm --prefix frontend run dev -- --host 0.0.0.0`) and open `http://<YOUR_LAN_IP>:5173/`. The frontend automatically targets port `8000` on the same hostname unless `VITE_API_BASE_URL` is set.
+> **Prefer Docker?** Run `docker compose up --build` to start both services with persistent `vectorstore/` and `uploads/` mounts.
+>
+> **Configuration:** All optional settings (model, temperature, embedding provider, retrieval depth, persistence) are documented in [.env.example](.env.example).
 
-### Optional: Docker Compose
+---
+
+## Development & Contributing
 
 ```bash
-docker compose up --build
+pytest -q                                                # Backend tests
+npm --prefix frontend run build && npm --prefix frontend run lint
 ```
 
-Starts the backend on **http://localhost:8000** and the built frontend on **http://localhost:5173**, persisting `vectorstore/` and `uploads/` via bind mounts.
-
----
-
-## API Overview
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/` | Health check |
-| `POST` | `/api/repo/upload` | Ingest a `.ZIP`, local directory path, or public GitHub URL |
-| `POST` | `/api/repo/demo` | Load the built-in sample repository |
-| `GET` | `/api/status` | Check indexing status for a session |
-| `GET` | `/api/sessions` | List available & persisted sessions |
-| `DELETE` | `/api/session` | Delete a session and its stored files/index |
-| `GET` | `/api/files` | List indexed files for a session |
-| `GET` | `/api/file` | Read source contents of a single indexed file |
-| `POST` | `/api/query` | Ask a question (non-streaming JSON response) |
-| `POST` | `/api/query/stream` | Ask a question (SSE token streaming) |
-| `GET` | `/api/history` | Retrieve session conversation history |
-| `GET` | `/api/architecture` | Generate layered dependency flow graph |
-| `GET` | `/api/onboarding` | Extract setup, run, test, and lint commands |
-| `POST` | `/api/issue-plan` | Generate a fix checklist from an issue URL or text |
-| `POST` | `/api/pr-review` | Review a GitHub PR URL or pasted git diff |
-
----
-
-## Environment Variables
-
-See [.env.example](.env.example) for the complete template:
-
-- `GOOGLE_API_KEY` — required for Gemini chat (and Gemini embeddings if enabled)
-- `GEMINI_MODEL` — defaults to `gemini-3.5-flash-lite`
-- `GEMINI_TEMPERATURE` — defaults to `0.2`
-- `EMBEDDING_PROVIDER` — `huggingface` (free local CPU default) or `gemini`
-- `HUGGINGFACE_EMBEDDING_MODEL` — defaults to `sentence-transformers/all-MiniLM-L6-v2`
-- `RAG_TOP_K` / `RAG_BROAD_TOP_K` — defaults to `8` / `14`
-- `PERSIST_SESSIONS` — defaults to `true` (`vectorstore/sessions/registry.json`)
-- `VECTORSTORE_PATH` / `UPLOAD_DIR` / `MAX_UPLOAD_SIZE_MB`
-
----
-
-## Project Structure
-
-```text
-MURPHY/
-├── main.py                      # FastAPI entry point & lifespan session restore
-├── requirements.txt             # Python dependencies
-├── Dockerfile                   # Backend container image (python:3.12-slim + git)
-├── docker-compose.yml           # Local full-stack Docker setup
-├── .env.example                 # Environment variable template
-├── .github/workflows/ci.yml     # CI checks (pytest + frontend build/lint)
-├── app/
-│   ├── api/                     # Route handlers (repo, query, architecture, onboarding, PR/issue, sessions)
-│   ├── core/                    # Config & Pydantic settings
-│   ├── models/                  # Request/response schemas & data models
-│   ├── services/                # Ingestion, AST/generic parsing, chunking, BM25+FAISS RAG, graph & OSS services
-│   └── utils/                   # Shared helpers
-├── frontend/                    # React 19 + TypeScript + Vite application
-│   └── src/
-│       ├── components/          # Intro blueprint, CRT console, home scroll sections, workspace panels
-│       ├── pages/               # HomePage & RepositoryPage
-│       └── services/            # API client & SSE stream reader
-├── prompts/                     # Grounded LLM prompt templates
-├── tests/                       # Pytest test suite (169 collected tests)
-├── docs/                        # Additional documentation
-└── scripts/                     # Utility scripts
-```
-
----
-
-## Running Checks Locally
-
-```bash
-# Backend tests
-pytest -q
-
-# Frontend type-check, build, and lint
-npm --prefix frontend run build
-npm --prefix frontend run lint
-```
-
-GitHub Actions (`.github/workflows/ci.yml`) runs both suites automatically on pushes and pull requests to `main`.
-
----
-
-## Contributing
-
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, PR checklist, and good first areas.
+GitHub Actions runs both checks on every push and pull request to `main`. See [CONTRIBUTING.md](CONTRIBUTING.md) if you'd like to help out.
 
 ## License
 
-This project is currently provided for educational and portfolio purposes.
+Currently provided for educational and portfolio purposes.
