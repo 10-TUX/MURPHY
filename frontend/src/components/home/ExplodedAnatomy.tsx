@@ -65,21 +65,18 @@ const LAYERS: AnatomyLayer[] = [
 ];
 
 // Clean inward launch -> wide exploded CAD positions (% of 324×725 stack).
-// At rest (unfold = 0) only the single factory-assembled PC renders cleanly;
-// as scrolling begins, it cross-dissolves into these 4 crisp layers gliding apart.
+// Layers start slightly scaled down inside the assembled PC silhouette and
+// glide smoothly outward with silky spring-damped scroll interpolation.
 const LAYER_TRAVEL = {
-  l4: { closed: 11.8, open: -3.8 },
-  l3: { closed: 5.8, open: -1.0 },
-  l2: { closed: -2.8, open: 1.2 },
-  l1: { closed: -7.6, open: 3.8 },
+  l4: { closed: 14.5, open: -3.8 },
+  l3: { closed: 6.5, open: -1.0 },
+  l2: { closed: -3.5, open: 1.2 },
+  l1: { closed: -9.5, open: 3.8 },
 };
 
-function easeInOutQuad(t: number): number {
-  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-}
-
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+// Quintic smootherstep: zero velocity AND zero acceleration kink at both ends
+function smootherstep(t: number): number {
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
 function ExplodedAnatomy() {
@@ -95,7 +92,8 @@ function ExplodedAnatomy() {
   const dotsRef = useRef<HTMLDivElement>(null);
 
   /**
-   * Pure GPU-composited scroll-linked teardown (ZERO React re-renders!).
+   * Pure GPU-composited scroll-linked teardown with smooth exponential damping
+   * (ZERO React re-renders, silky even with notched mouse-wheel scrolling!).
    * - Desktop (>980px): stays a single sealed assembled PC until Section 2
    *   locks at the top, holds a beat, then unseals and unfolds all 4 layers.
    * - Mobile (<=980px): unfolds naturally as the section scrolls into view.
@@ -112,20 +110,22 @@ function ExplodedAnatomy() {
 
     const applyProgress = (rawProgress: number) => {
       const p = clamp01(rawProgress);
-      // Hold 100% assembled across p: 0.00 -> 0.14 so the sealed PC clearly
-      // registers first, unfold cleanly across p: 0.14 -> 0.78, then hold open.
-      const unfold = prefersReduced
-        ? 1
-        : easeInOutQuad(clamp01((p - 0.14) / 0.64));
+      // Hold 100% assembled across p: 0.00 -> 0.12, glide smoothly open
+      // across p: 0.12 -> 0.84, then hold open through p: 1.00.
+      const unfold = prefersReduced ? 1 : smootherstep(clamp01((p - 0.12) / 0.72));
 
-      // Cross-dissolve from the solid assembled PC into the 4 separating layers
+      // Generous, kink-free cross-morph between the assembled PC and the 4 layers
       const assembledOpacity = prefersReduced
         ? 0
-        : 1 - easeInOutCubic(clamp01((unfold - 0.02) / 0.22));
-      const assembledScale = 1 + 0.045 * clamp01(unfold / 0.26);
+        : 1 - smootherstep(clamp01(unfold / 0.34));
+      const assembledScale = 1 + 0.04 * clamp01(unfold / 0.34);
+
       const layerOpacity = prefersReduced
         ? 1
-        : easeInOutQuad(clamp01(unfold / 0.18));
+        : smootherstep(clamp01((unfold - 0.04) / 0.32));
+      const layerScale = prefersReduced
+        ? 1
+        : 0.84 + 0.16 * smootherstep(clamp01(unfold / 0.65));
 
       if (assembledRef.current) {
         assembledRef.current.style.opacity = assembledOpacity.toFixed(3);
@@ -139,7 +139,7 @@ function ExplodedAnatomy() {
         if (!el) return;
         const ty = travel.closed + (travel.open - travel.closed) * unfold;
         el.style.opacity = layerOpacity.toFixed(3);
-        el.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0)`;
+        el.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0) scale(${layerScale.toFixed(4)})`;
       };
 
       setLayer(l4Ref.current, LAYER_TRAVEL.l4);
@@ -147,11 +147,11 @@ function ExplodedAnatomy() {
       setLayer(l2Ref.current, LAYER_TRAVEL.l2);
       setLayer(l1Ref.current, LAYER_TRAVEL.l1);
 
-      // Side callout cards + dots slide cleanly out right as the layers separate
+      // Side callout cards + dots glide cleanly out as the layers finish unfolding
       const cardProgress = prefersReduced
         ? 1
-        : easeInOutCubic(clamp01((unfold - 0.36) / 0.54));
-      const slidePx = ((1 - cardProgress) * 26).toFixed(1);
+        : smootherstep(clamp01((unfold - 0.44) / 0.48));
+      const slidePx = ((1 - cardProgress) * 24).toFixed(1);
 
       if (leftColRef.current) {
         leftColRef.current.style.opacity = cardProgress.toFixed(3);
@@ -173,10 +173,7 @@ function ExplodedAnatomy() {
       return;
     }
 
-    let rafId = 0;
-
-    const update = () => {
-      rafId = 0;
+    const computeTarget = () => {
       const rect = track.getBoundingClientRect();
       const vh = window.innerHeight;
       const isDesktop = window.innerWidth > 980;
@@ -185,25 +182,51 @@ function ExplodedAnatomy() {
         // Stay 100% assembled until Section 2 locks at the top (rect.top <= 0),
         // then unfold cleanly across the sticky scroll range.
         const scrollable = Math.max(1, rect.height - vh);
-        applyProgress(-rect.top / scrollable);
-      } else {
-        // Mobile: stay assembled until comfortably in view, then unfold smoothly
-        const startTop = vh * 0.46;
-        const endTop = -vh * 0.16;
-        applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
+        return clamp01(-rect.top / scrollable);
       }
+
+      // Mobile: stay assembled until comfortably in view, then unfold smoothly
+      const startTop = vh * 0.46;
+      const endTop = -vh * 0.16;
+      return clamp01((startTop - rect.top) / Math.max(1, startTop - endTop));
     };
 
-    const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(update);
+    let targetP = computeTarget();
+    let currentP = targetP;
+    let rafId = 0;
+
+    applyProgress(currentP);
+
+    const tick = () => {
+      const diff = targetP - currentP;
+      if (Math.abs(diff) < 0.0005) {
+        currentP = targetP;
+        applyProgress(currentP);
+        rafId = 0;
+        return;
+      }
+      // Smooth exponential damping turns discrete wheel steps into liquid motion
+      currentP += diff * 0.13;
+      applyProgress(currentP);
+      rafId = window.requestAnimationFrame(tick);
     };
 
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
+    const schedule = () => {
+      targetP = computeTarget();
+      if (!rafId) rafId = window.requestAnimationFrame(tick);
+    };
+
+    const onResize = () => {
+      targetP = computeTarget();
+      currentP = targetP;
+      applyProgress(currentP);
+    };
+
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);

@@ -6,7 +6,7 @@ interface MurphyIntroProps {
   onComplete: () => void;
 }
 
-type IntroPhase = "enter" | "hold" | "static" | "poweroff" | "done";
+type IntroPhase = "static" | "tune" | "hold" | "exit" | "done";
 
 type CornerPosition = "tl" | "tr" | "bl" | "br";
 
@@ -97,7 +97,7 @@ function CornerBracket({ position }: { position: CornerPosition }) {
 }
 
 function MurphyIntro({ onComplete }: MurphyIntroProps) {
-  const [phase, setPhase] = useState<IntroPhase>("enter");
+  const [phase, setPhase] = useState<IntroPhase>("static");
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia(
@@ -110,13 +110,13 @@ function MurphyIntro({ onComplete }: MurphyIntroProps) {
     }
 
     const timers = [
-      window.setTimeout(() => setPhase("hold"), 750),
-      window.setTimeout(() => setPhase("static"), 2150),
-      window.setTimeout(() => setPhase("poweroff"), 2600),
+      window.setTimeout(() => setPhase("tune"), 520),
+      window.setTimeout(() => setPhase("hold"), 1280),
+      window.setTimeout(() => setPhase("exit"), 2380),
       window.setTimeout(() => {
         setPhase("done");
         onComplete();
-      }, 3200),
+      }, 2920),
     ];
 
     return () => {
@@ -137,20 +137,13 @@ function MurphyIntro({ onComplete }: MurphyIntroProps) {
       aria-label="MURPHY intro animation"
       onClick={onComplete}
     >
-      {/* Black backing revealed as the CRT collapses inward */}
-      <div className="intro-void" aria-hidden="true" />
-
-      {/* Main sage broadcast canvas that collapses like an old TV */}
+      {/* Main sage broadcast canvas tuning in from white static → full color */}
       <div className="intro-screen">
         {/* Organic film/grain texture */}
         <div className="intro-grain" aria-hidden="true" />
 
         {/* Subtle analog scanlines */}
         <div className="intro-scanlines" aria-hidden="true" />
-
-        {/* Heavy static burst overlay (intensifies during `static` phase) */}
-        <div className="intro-static-burst" aria-hidden="true" />
-        <div className="intro-hum-bar" aria-hidden="true" />
 
         {/* Exact 4-corner technical viewfinder borders */}
         <CornerBracket position="tl" />
@@ -163,12 +156,11 @@ function MurphyIntro({ onComplete }: MurphyIntroProps) {
           <MurphyWordmark className="intro-wordmark" />
         </div>
 
-        {/* Bright phosphor collapse beam flash */}
-        <div className="intro-collapse-line" aria-hidden="true" />
+        {/* White static snow overlay — starts bright white & clears into color */}
+        <div className="intro-white-wash" aria-hidden="true" />
+        <div className="intro-static-burst" aria-hidden="true" />
+        <div className="intro-hum-bar" aria-hidden="true" />
       </div>
-
-      {/* Tiny white center dot fading out on power-off */}
-      <div className="intro-poweroff-dot" aria-hidden="true" />
 
       <button
         type="button"

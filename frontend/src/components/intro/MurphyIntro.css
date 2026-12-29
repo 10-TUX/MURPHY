@@ -1,7 +1,8 @@
 /* =========================================
-   MURPHY — RETRO STATIC TV INTRO SPLASH
-   Sage technical viewfinder + Y2K wordmark
-   → analog static burst → CRT collapse
+   MURPHY — RETRO WHITE-STATIC-TO-COLOR INTRO
+   White analog TV snow → blooms smoothly into
+   full-color sage viewfinder + Y2K wordmark
+   → clean fade into workstation
 ========================================= */
 
 .murphy-intro {
@@ -12,13 +13,6 @@
   cursor: pointer;
   user-select: none;
   font-family: "Helvetica Neue", Arial, sans-serif;
-}
-
-.intro-void {
-  position: absolute;
-  inset: 0;
-  background: #060908;
-  transition: opacity 280ms ease;
 }
 
 /* Main olive-sage canvas matching reference (#949d7d) */
@@ -65,22 +59,35 @@
   );
 }
 
-/* Heavy analog static noise (hidden until `static` phase) */
+/* Bright white veil that melts away as the CRT tunes into full color */
+.intro-white-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  background: #f6f8f4;
+  opacity: 0;
+  will-change: opacity;
+}
+
+/* Heavy analog static noise (opens active, fades cleanly into color) */
 .intro-static-burst {
   position: absolute;
   inset: -15%;
+  z-index: 8;
   pointer-events: none;
   opacity: 0;
   background-image:
     url("data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.35' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)' opacity='1'/%3E%3C/svg%3E"),
     repeating-linear-gradient(
       to bottom,
-      rgba(255, 255, 255, 0.28) 0px,
-      rgba(0, 0, 0, 0.4) 2px,
+      rgba(255, 255, 255, 0.55) 0px,
+      rgba(220, 224, 218, 0.35) 2px,
       transparent 5px
     );
   background-size: 260px 260px, 100% 100%;
   mix-blend-mode: hard-light;
+  will-change: opacity, transform;
 }
 
 .intro-hum-bar {
@@ -89,13 +96,14 @@
   right: 0;
   height: 18%;
   top: -20%;
+  z-index: 9;
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(
     to bottom,
     transparent,
-    rgba(10, 12, 10, 0.65),
-    rgba(235, 245, 225, 0.35),
+    rgba(255, 255, 255, 0.7),
+    rgba(215, 222, 210, 0.4),
     transparent
   );
 }
@@ -272,19 +280,73 @@
 }
 
 /* =========================================
-   ANIMATION PHASES
+   ANIMATION PHASES (WHITE STATIC -> COLOR)
 ========================================= */
 
-.phase-enter .intro-corner {
-  animation: cornerSnap 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.phase-static .intro-screen {
+  filter: grayscale(1) contrast(1.45) brightness(1.45);
+  animation: tvStaticShake 360ms steps(5, end) infinite;
 }
 
-.phase-enter .intro-center {
-  animation: wordmarkPunch 680ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+.phase-static .intro-white-wash {
+  opacity: 0.72;
 }
 
-.phase-enter .intro-spheres circle {
-  animation: spherePop 460ms ease-out 340ms both;
+.phase-static .intro-static-burst {
+  opacity: 0.92;
+  animation: staticSnow 100ms steps(4, end) infinite;
+}
+
+.phase-static .intro-hum-bar {
+  opacity: 0.95;
+  animation: humBarSweep 480ms linear infinite;
+}
+
+.phase-static .intro-corner {
+  opacity: 0.2;
+  transform: scale(0.92);
+}
+
+.phase-static .intro-center {
+  opacity: 0.42;
+  animation: logoGlitchTear 180ms steps(3, end) infinite;
+}
+
+/* Smooth tune-in from bright white snow into crisp full-color sage */
+.phase-tune .intro-screen {
+  animation: tuneIntoColor 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.phase-tune .intro-white-wash {
+  animation: whiteWashFadeOut 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.phase-tune .intro-static-burst {
+  animation:
+    staticSnow 110ms steps(4, end) infinite,
+    staticFadeOut 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.phase-tune .intro-hum-bar {
+  animation:
+    humBarSweep 520ms linear forwards,
+    staticFadeOut 520ms ease-out forwards;
+}
+
+.phase-tune .intro-corner {
+  animation: cornerSnap 620ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.phase-tune .intro-center {
+  animation: wordmarkPunch 680ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+
+.phase-tune .intro-spheres circle {
+  animation: spherePop 460ms ease-out 280ms both;
+}
+
+.phase-hold .intro-screen {
+  filter: grayscale(0) contrast(1) brightness(1);
 }
 
 .phase-hold .intro-center {
@@ -295,53 +357,14 @@
   animation: coordPulse 1.4s steps(2, end) infinite;
 }
 
-/* Heavy old TV static burst */
-.phase-static .intro-screen {
-  animation: tvStaticShake 420ms steps(6, end) infinite;
+/* Clean full-color exit revealing the workstation (no static flash at the end) */
+.phase-exit .intro-screen {
+  animation: introRevealExit 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-.phase-static .intro-static-burst {
-  opacity: 0.92;
-  animation: staticSnow 110ms steps(4, end) infinite;
-}
-
-.phase-static .intro-hum-bar {
-  opacity: 1;
-  animation: humBarSweep 420ms linear infinite;
-}
-
-.phase-static .intro-center {
-  animation: logoGlitchTear 180ms steps(3, end) infinite;
-}
-
-.phase-static .intro-skip-btn {
+.phase-exit .intro-skip-btn {
   opacity: 0;
-}
-
-/* Classic CRT television power-off collapse */
-.phase-poweroff .intro-static-burst {
-  opacity: 0.85;
-  animation: staticSnow 80ms steps(3, end) infinite;
-}
-
-.phase-poweroff .intro-screen {
-  animation: crtOffCollapse 540ms cubic-bezier(0.55, 0.05, 0.68, 0.19) forwards;
-}
-
-.phase-poweroff .intro-collapse-line {
-  animation: collapseLineFlash 540ms ease-out forwards;
-}
-
-.phase-poweroff .intro-poweroff-dot {
-  animation: poweroffDot 560ms ease-out forwards;
-}
-
-.phase-poweroff .intro-void {
-  animation: voidFadeOut 600ms ease-out 260ms forwards;
-}
-
-.phase-poweroff .intro-skip-btn {
-  opacity: 0;
+  transition: opacity 180ms ease;
 }
 
 /* =========================================
@@ -356,10 +379,46 @@
   100% { transform: translate(-1%, -1%); }
 }
 
+@keyframes tuneIntoColor {
+  0% {
+    filter: grayscale(1) contrast(1.4) brightness(1.42);
+    transform: scale(1.015);
+  }
+  45% {
+    filter: grayscale(0.42) contrast(1.14) brightness(1.12);
+    transform: scale(1.004);
+  }
+  100% {
+    filter: grayscale(0) contrast(1) brightness(1);
+    transform: scale(1);
+  }
+}
+
+@keyframes whiteWashFadeOut {
+  0% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+@keyframes staticFadeOut {
+  0% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+@keyframes introRevealExit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
 @keyframes cornerSnap {
   0% {
-    opacity: 0;
-    transform: scale(0.84);
+    opacity: 0.2;
+    transform: scale(0.92);
   }
   100% {
     opacity: 1;
@@ -369,40 +428,28 @@
 
 @keyframes wordmarkPunch {
   0% {
-    opacity: 0;
-    transform: scale(0.88) translateY(8px);
-    filter: contrast(1.4) brightness(1.1);
+    opacity: 0.42;
+    transform: scale(0.92) translateY(6px);
   }
   65% {
     opacity: 1;
-    transform: scale(1.02) translateY(0);
+    transform: scale(1.015) translateY(0);
   }
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
-    filter: contrast(1) brightness(1);
   }
 }
 
 @keyframes spherePop {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
 
 @keyframes microTracking {
-  0%, 92%, 100% {
-    transform: translateX(0);
-  }
-  94% {
-    transform: translateX(-2px);
-  }
-  96% {
-    transform: translateX(2px);
-  }
+  0%, 92%, 100% { transform: translateX(0); }
+  94% { transform: translateX(-2px); }
+  96% { transform: translateX(2px); }
 }
 
 @keyframes coordPulse {
@@ -424,79 +471,18 @@
 }
 
 @keyframes tvStaticShake {
-  0% { filter: contrast(1.2) grayscale(0.2); transform: translateX(0); }
-  20% { filter: contrast(1.8) grayscale(0.7) brightness(1.15); transform: translateX(-6px) skewX(-2deg); }
-  45% { filter: contrast(2.2) grayscale(1) brightness(0.85); transform: translateX(5px) skewX(3deg); }
-  70% { filter: contrast(2) grayscale(0.8) brightness(1.3); transform: translateX(-4px); }
-  100% { filter: contrast(2.4) grayscale(1) brightness(1.2); transform: translateX(2px); }
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-4px) skewX(-1.2deg); }
+  50% { transform: translateX(4px) skewX(1.2deg); }
+  75% { transform: translateX(-2px); }
+  100% { transform: translateX(1px); }
 }
 
 @keyframes logoGlitchTear {
-  0% { transform: translate(0, 0); opacity: 1; }
-  33% { transform: translate(-10px, 2px) skewX(-6deg); opacity: 0.78; }
-  66% { transform: translate(8px, -2px) skewX(5deg); opacity: 0.9; }
-  100% { transform: translate(-3px, 1px); opacity: 0.6; }
-}
-
-@keyframes crtOffCollapse {
-  0% {
-    transform: scale(1, 1);
-    filter: contrast(2.2) grayscale(1) brightness(1.4);
-    opacity: 1;
-  }
-  42% {
-    transform: scale(1.06, 0.014);
-    filter: brightness(3.2) contrast(2) grayscale(1);
-    opacity: 1;
-  }
-  74% {
-    transform: scale(0.02, 0.01);
-    filter: brightness(4) grayscale(1);
-    opacity: 0.95;
-  }
-  100% {
-    transform: scale(0, 0);
-    opacity: 0;
-  }
-}
-
-@keyframes collapseLineFlash {
-  0% {
-    opacity: 0;
-    transform: translateY(-50%) scaleX(1);
-  }
-  38% {
-    opacity: 1;
-    transform: translateY(-50%) scaleX(1);
-  }
-  72% {
-    opacity: 1;
-    transform: translateY(-50%) scaleX(0.04);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-50%) scaleX(0);
-  }
-}
-
-@keyframes poweroffDot {
-  0%, 40% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0);
-  }
-  65% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.4);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0);
-  }
-}
-
-@keyframes voidFadeOut {
-  0% { opacity: 1; }
-  100% { opacity: 0; }
+  0% { transform: translate(0, 0); opacity: 0.42; }
+  33% { transform: translate(-6px, 1px) skewX(-3deg); opacity: 0.34; }
+  66% { transform: translate(5px, -1px) skewX(2.5deg); opacity: 0.5; }
+  100% { transform: translate(-2px, 1px); opacity: 0.38; }
 }
 
 @media (max-width: 640px) {
