@@ -1,7 +1,7 @@
 /* Scroll track providing smooth travel for the trapezoid → fullscreen wipe */
 .oc-scroll-track {
   position: relative;
-  height: 190vh;
+  height: 260vh;
   z-index: 10;
   pointer-events: auto;
   background: radial-gradient(
