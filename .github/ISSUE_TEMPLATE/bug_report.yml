@@ -1,0 +1,40 @@
+name: Bug report
+description: Report something that broke or behaved unexpectedly in MURPHY
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Load repository via (.ZIP / local path / GitHub URL)
+        2. Open tab (CHAT / FLOW DIAGRAM / ONBOARDING / ISSUE PLAN / PR REVIEW)
+        3. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Repository ingestion / cloning
+        - Chat / RAG retrieval / citations
+        - Flow Diagram
+        - Onboarding / Issue Plan / PR Review
+        - UI / Mobile layout
+        - Other
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "e.g. Windows 11, Python 3.12, Node 22, Chrome"

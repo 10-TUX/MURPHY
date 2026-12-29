@@ -11,6 +11,12 @@
 </p>
 
 <p>
+  <a href="https://github.com/10-TUX/MURPHY/actions/workflows/ci.yml">
+    <img src="https://github.com/10-TUX/MURPHY/actions/workflows/ci.yml/badge.svg" alt="CI Status">
+  </a>
+</p>
+
+<p>
   <a href="#how-it-works">How It Works</a> &nbsp;·&nbsp;
   <a href="#inside-the-workspace">Workspace</a> &nbsp;·&nbsp;
   <a href="#design-decisions">Design Decisions</a> &nbsp;·&nbsp;
