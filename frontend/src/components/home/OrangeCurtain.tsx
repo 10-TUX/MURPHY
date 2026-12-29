@@ -238,85 +238,90 @@ function OrangeCurtain({
         </div>
       </div>
 
-      {/* Pure GPU-composited solid trapezoid layer (static clip-path, scaled with transform) */}
-      <div
-        className="oc-wipe-layer"
-        id="murphy-orange-wipe"
-        aria-hidden="true"
-      />
+      {/* Shared fixed orange stage so the bottom-up Venetian-blind exit mask
+          slices BOTH the solid orange backdrop and the Matrix/CLI layer together,
+          revealing the real open-source toolkit directly underneath. */}
+      <div className="oc-orange-stage" id="murphy-orange-stage">
+        {/* Pure GPU-composited solid trapezoid layer (static clip-path, scaled with transform) */}
+        <div
+          className="oc-wipe-layer"
+          id="murphy-orange-wipe"
+          aria-hidden="true"
+        />
 
-      {/* Inner content layer — fades in once the orange wipe covers the viewport */}
-      <div
-        className="oc-content"
-        id="murphy-orange-content"
-        data-active="0"
-      >
-        <MatrixRainCanvas />
+        {/* Inner content layer — fades in once the orange wipe covers the viewport */}
+        <div
+          className="oc-content"
+          id="murphy-orange-content"
+          data-active="0"
+        >
+          <MatrixRainCanvas />
 
-        {/* Giant kinetic black display marquee */}
-        <div className="oc-marquee" aria-hidden="true">
-          <div className="oc-marquee-track" id="murphy-orange-marquee">
-            <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
-            <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
-          </div>
-        </div>
-
-        {/* Floating terminal transcript over full-bleed Matrix rain */}
-        <div className="oc-stage">
-          <div className="oc-terminal-card">
-            <div className="oc-terminal-head">
-              <span>&gt; MURPHY_CLI // LIVE_TRANSCRIPT</span>
-              <span>EXIT 0</span>
+          {/* Giant kinetic black display marquee */}
+          <div className="oc-marquee" aria-hidden="true">
+            <div className="oc-marquee-track" id="murphy-orange-marquee">
+              <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
+              <span>ASK MURPHY · TRACE CODE · ZERO GUESSING · </span>
             </div>
-            <div className="oc-terminal-body">
-              {TERMINAL_LINES.map((line, idx) => (
-                <div key={idx} className="oc-term-line">
-                  <span className="oc-term-prompt">{line.prompt}</span>
-                  <span>{line.text}</span>
+          </div>
+
+          {/* Floating terminal transcript over full-bleed Matrix rain */}
+          <div className="oc-stage">
+            <div className="oc-terminal-card">
+              <div className="oc-terminal-head">
+                <span>&gt; MURPHY_CLI // LIVE_TRANSCRIPT</span>
+                <span>EXIT 0</span>
+              </div>
+              <div className="oc-terminal-body">
+                {TERMINAL_LINES.map((line, idx) => (
+                  <div key={idx} className="oc-term-line">
+                    <span className="oc-term-prompt">{line.prompt}</span>
+                    <span>{line.text}</span>
+                  </div>
+                ))}
+                <div className="oc-term-line">
+                  <span className="oc-term-prompt">$</span>
+                  <span className="oc-term-cursor" aria-hidden="true" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Crisp bottom proof stats & quick launch CTAs */}
+          <div className="oc-bottom">
+            <div className="oc-stats">
+              {STATS.map((stat) => (
+                <div key={stat.label} className="oc-stat">
+                  <strong>{stat.value}</strong>
+                  <span>{stat.label}</span>
                 </div>
               ))}
-              <div className="oc-term-line">
-                <span className="oc-term-prompt">$</span>
-                <span className="oc-term-cursor" aria-hidden="true" />
-              </div>
             </div>
-          </div>
-        </div>
 
-        {/* Crisp bottom proof stats & quick launch CTAs */}
-        <div className="oc-bottom">
-          <div className="oc-stats">
-            {STATS.map((stat) => (
-              <div key={stat.label} className="oc-stat">
-                <strong>{stat.value}</strong>
-                <span>{stat.label}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="oc-actions">
-            <button
-              type="button"
-              className="oc-btn is-solid"
-              onClick={onTryDemo}
-              disabled={isBusy}
-            >
-              {isBusy ? "INDEXING..." : "TRY SAMPLE (MURPHY)"}
-            </button>
-            <button
-              type="button"
-              className="oc-btn"
-              onClick={() => onSelectMode("zip")}
-            >
-              UPLOAD .ZIP
-            </button>
-            <button
-              type="button"
-              className="oc-btn"
-              onClick={() => onSelectMode("github")}
-            >
-              CLONE GITHUB
-            </button>
+            <div className="oc-actions">
+              <button
+                type="button"
+                className="oc-btn is-solid"
+                onClick={onTryDemo}
+                disabled={isBusy}
+              >
+                {isBusy ? "INDEXING..." : "TRY SAMPLE (MURPHY)"}
+              </button>
+              <button
+                type="button"
+                className="oc-btn"
+                onClick={() => onSelectMode("zip")}
+              >
+                UPLOAD .ZIP
+              </button>
+              <button
+                type="button"
+                className="oc-btn"
+                onClick={() => onSelectMode("github")}
+              >
+                CLONE GITHUB
+              </button>
+            </div>
           </div>
         </div>
       </div>

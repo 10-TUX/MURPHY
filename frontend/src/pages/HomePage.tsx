@@ -14,6 +14,52 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+function easeInOutQuad(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+const BLIND_COUNT = 9;
+const BLIND_SPREAD = 0.58;
+const BLIND_DUR = 0.42;
+
+/**
+ * Builds a single crisp horizontal Venetian-blind CSS linear-gradient mask
+ * that opens bottom-to-top, matching the reference transition:
+ *   - Bottom bands open first and merge into a full window
+ *   - Upper bands start staggered as thin slats separated by shrinking orange strips
+ *   - Hard 0px stops preserve razor-sharp architectural edges
+ */
+function buildVenetianBlindMask(rawT: number): string {
+  const t = Math.max(0, Math.min(1, rawT));
+  const bandH = 100 / BLIND_COUNT;
+  const stops: string[] = [];
+
+  for (let i = 0; i < BLIND_COUNT; i++) {
+    const y0 = i * bandH;
+    const y1 = (i + 1) * bandH;
+    const fromBottom = (BLIND_COUNT - 1 - i) / (BLIND_COUNT - 1);
+    const start = fromBottom * BLIND_SPREAD;
+    const local = Math.max(0, Math.min(1, (t - start) / BLIND_DUR));
+    const open = easeInOutQuad(local);
+    const splitY = y1 - bandH * open;
+
+    if (open <= 0.001) {
+      stops.push(`#000 ${y0.toFixed(2)}%`, `#000 ${y1.toFixed(2)}%`);
+    } else if (open >= 0.999) {
+      stops.push(`transparent ${y0.toFixed(2)}%`, `transparent ${y1.toFixed(2)}%`);
+    } else {
+      stops.push(
+        `#000 ${y0.toFixed(2)}%`,
+        `#000 ${splitY.toFixed(2)}%`,
+        `transparent ${splitY.toFixed(2)}%`,
+        `transparent ${y1.toFixed(2)}%`,
+      );
+    }
+  }
+
+  return `linear-gradient(to bottom, ${stops.join(", ")})`;
+}
+
 function HomePage() {
   const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -56,18 +102,24 @@ function HomePage() {
    *   1) Solid orange trapezoid (static clip-path) scales up via transform from
    *      the exact LOAD CODEBASE button size to swallow the full viewport.
    *   2) Matrix rain & CLI transcript fade in cleanly over the solid orange.
-   *   3) Both layers slide straight upward revealing the Viewfinder Finale.
+   *   3) Staggered bottom-up Venetian-blind louver wipe slices away the entire
+   *      orange stage to reveal the sticky Open-Source Toolkit underneath.
    *   4) The bottom LOAD CODEBASE button disappears once the wipe starts and
    *      stays hidden after scrolling past the orange section.
    */
   useEffect(() => {
     const root = rootRef.current;
     const track = orangeTrackRef.current;
+    const stage = document.getElementById("murphy-orange-stage");
     const wipe = document.getElementById("murphy-orange-wipe");
     const content = document.getElementById("murphy-orange-content");
     const marquee = document.getElementById("murphy-orange-marquee");
     const cta = ctaBtnRef.current;
-    if (!root || !track || !wipe || !content) return;
+    if (!root || !track || !stage || !wipe || !content) return;
+
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
 
     const pctEls = Array.from(root.querySelectorAll<HTMLElement>("[data-scroll-pct]"));
 
@@ -83,6 +135,8 @@ function HomePage() {
     let rainActive = false;
     let ctaHidden = false;
     let contentEventsOn = false;
+    let stageVisible = false;
+    let maskApplied = false;
 
     const measure = () => {
       vw = window.innerWidth;
@@ -107,6 +161,31 @@ function HomePage() {
       if (contentEventsOn === on) return;
       contentEventsOn = on;
       content.style.pointerEvents = on ? "auto" : "none";
+    };
+
+    const setStageVisible = (on: boolean) => {
+      if (stageVisible === on) return;
+      stageVisible = on;
+      stage.style.visibility = on ? "visible" : "hidden";
+    };
+
+    const clearMask = () => {
+      if (!maskApplied) return;
+      maskApplied = false;
+      stage.style.maskImage = "";
+      (stage.style as CSSStyleDeclaration & { webkitMaskImage?: string }).webkitMaskImage = "";
+      stage.style.opacity = "1";
+    };
+
+    const setBlindMask = (t: number) => {
+      if (prefersReduced) {
+        stage.style.opacity = (1 - t).toFixed(3);
+        return;
+      }
+      maskApplied = true;
+      const mask = buildVenetianBlindMask(t);
+      stage.style.maskImage = mask;
+      (stage.style as CSSStyleDeclaration & { webkitMaskImage?: string }).webkitMaskImage = mask;
     };
 
     const setCtaVisibility = (hidden: boolean, opacity: number) => {
@@ -136,27 +215,32 @@ function HomePage() {
         for (const el of pctEls) el.textContent = padded;
       }
 
-      // Track normalized progress across the orange scroll section:
+      // Track normalized progress across the orange scroll section (210vh):
       //   0.00 -> track top hits viewport bottom
-      //   0.34 -> trapezoid finishes expanding into full-screen orange
-      //   0.72 -> begins sliding cleanly up off the screen
-      //   1.00 -> fully exited above viewport
+      //   0.27 -> trapezoid finishes expanding into full-screen orange
+      //   0.36 -> Matrix rain & CLI fade in over full orange
+      //   0.58 -> bottom-up 9-slat Venetian-blind exit begins
+      //   0.90 -> all blinds fully open, revealing steady sticky toolkit
       const p = (sy + vh - trackTopDoc) / totalSpan;
 
       if (p <= 0.002) {
         // Above the orange section: button visible, orange layers dormant
+        setStageVisible(false);
+        clearMask();
         wipe.style.opacity = "0";
         wipe.style.transform = `translate3d(0, 0, 0) scale(${sx0.toFixed(4)}, ${sy0.toFixed(4)})`;
         content.style.opacity = "0";
-        content.style.transform = "translate3d(0, 0, 0)";
         setContentEvents(false);
         setRain(false);
         setCtaVisibility(false, 1);
         return;
       }
 
-      if (p >= 0.998) {
-        // Scrolled past the orange section: everything hidden INCLUDING Load Codebase button
+      if (p >= 0.902) {
+        // Venetian blinds fully cleared: reveal toolkit & finale unobstructed,
+        // keeping the LOAD CODEBASE button hidden below the orange section.
+        setStageVisible(false);
+        clearMask();
         wipe.style.opacity = "0";
         content.style.opacity = "0";
         setContentEvents(false);
@@ -164,6 +248,8 @@ function HomePage() {
         setCtaVisibility(true, 0);
         return;
       }
+
+      setStageVisible(true);
 
       // Fade out & hide LOAD CODEBASE button immediately as it turns into the orange wipe
       if (p < 0.06) {
@@ -173,47 +259,45 @@ function HomePage() {
         setCtaVisibility(true, 0);
       }
 
-      // Rain starts just before content fades in so glyphs are already moving
-      setRain(p >= 0.24 && p < 0.98);
-      setContentEvents(p >= 0.34 && p <= 0.78);
+      // Pause Matrix rain right as the Venetian-blind exit starts so the sliced
+      // outgoing frame stays rock-steady and GPU compositing stays locked at 60+ fps
+      setRain(p >= 0.22 && p < 0.58);
+      setContentEvents(p >= 0.32 && p <= 0.60);
 
-      if (p <= 0.30) {
+      if (p <= 0.27) {
         // Phase 1: trapezoid scales up smoothly from exact button box to full viewport
-        // 1.30× X ensures the 10% top inset spans -2vw..102vw with zero edge gap
-        const e = easeInOutCubic(Math.min(1, p / 0.30));
+        clearMask();
+        const e = easeInOutCubic(Math.min(1, p / 0.27));
         const sx = sx0 + (1.3 - sx0) * e;
         const syScale = sy0 + (1.02 - sy0) * e;
         wipe.style.opacity = "1";
         wipe.style.transform = `translate3d(0, 0, 0) scale(${sx.toFixed(4)}, ${syScale.toFixed(4)})`;
-
-        // Keep content completely invisible until trapezoid fills the entire screen
         content.style.opacity = "0";
-        content.style.transform = "translate3d(0, 0, 0)";
-      } else if (p <= 0.42) {
+      } else if (p <= 0.36) {
         // Phase 1b: fade in Matrix rain, marquee & CLI terminal cleanly on full orange
+        clearMask();
         wipe.style.opacity = "1";
         wipe.style.transform = "translate3d(0, 0, 0) scale(1.3, 1.02)";
-        const contentAlpha = easeInOutCubic(Math.min(1, (p - 0.30) / 0.12));
+        const contentAlpha = easeInOutCubic(Math.min(1, (p - 0.27) / 0.09));
         content.style.opacity = contentAlpha.toFixed(3);
-        content.style.transform = "translate3d(0, 0, 0)";
-      } else if (p <= 0.72) {
+      } else if (p <= 0.58) {
         // Phase 2: hold full-bleed orange with Matrix rain & CLI transcript
+        clearMask();
         wipe.style.opacity = "1";
         wipe.style.transform = "translate3d(0, 0, 0) scale(1.3, 1.02)";
         content.style.opacity = "1";
-        content.style.transform = "translate3d(0, 0, 0)";
       } else {
-        // Phase 3: slide cleanly straight up revealing Section 4 Viewfinder Finale
-        const e = easeInOutCubic(Math.min(1, (p - 0.72) / 0.28));
-        const exitPct = (-e * 100).toFixed(2);
+        // Phase 3: staggered bottom-up Venetian-blind louver wipe revealing
+        // the real sticky Open-Source Toolkit directly behind the slats
         wipe.style.opacity = "1";
-        wipe.style.transform = `translate3d(0, ${exitPct}%, 0) scale(1.3, 1.02)`;
+        wipe.style.transform = "translate3d(0, 0, 0) scale(1.3, 1.02)";
         content.style.opacity = "1";
-        content.style.transform = `translate3d(0, ${exitPct}%, 0)`;
+        const exitT = (p - 0.58) / (0.90 - 0.58);
+        setBlindMask(exitT);
       }
 
       if (marquee) {
-        marquee.style.transform = `translate3d(${((p - 0.5) * -320).toFixed(1)}px, 0, 0)`;
+        marquee.style.transform = `translate3d(${((p - 0.45) * -320).toFixed(1)}px, 0, 0)`;
       }
     };
 

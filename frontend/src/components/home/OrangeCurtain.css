@@ -1,7 +1,7 @@
-/* Scroll track providing smooth travel for the trapezoid → fullscreen wipe */
+/* Scroll track providing smooth travel for the trapezoid → Venetian-blind exit */
 .oc-scroll-track {
   position: relative;
-  height: 190vh;
+  height: 210vh;
   z-index: 10;
   pointer-events: auto;
   background: radial-gradient(
@@ -142,12 +142,24 @@
   border-radius: 999px;
 }
 
-/* Pure GPU-composited solid orange trapezoid layer.
-   Static clip-path is rasterized once; ONLY transform & opacity animate! */
-.oc-wipe-layer {
+/* Shared fixed orange stage so the Venetian-blind exit mask slices both
+   the orange background and the terminal/Matrix layer cleanly together. */
+.oc-orange-stage {
   position: fixed;
   inset: 0;
   z-index: 21;
+  pointer-events: none;
+  visibility: hidden;
+  will-change: opacity;
+  contain: strict;
+}
+
+/* Pure GPU-composited solid orange trapezoid layer.
+   Static clip-path is rasterized once; ONLY transform & opacity animate! */
+.oc-wipe-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   background: #e8561e;
   clip-path: polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%);
   transform-origin: 50% 100%;
@@ -160,9 +172,9 @@
 
 /* Content layer sitting unclipped above the orange wipe */
 .oc-content {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 22;
+  z-index: 2;
   padding: 28px clamp(20px, 4vw, 56px) 58px;
   display: flex;
   flex-direction: column;
