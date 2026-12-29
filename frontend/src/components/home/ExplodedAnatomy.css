@@ -122,6 +122,22 @@
   filter: drop-shadow(0 20px 24px rgba(23, 26, 22, 0.2));
 }
 
+.ea-assembled {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 98%;
+  max-width: none;
+  height: auto;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  transform: translate3d(-50%, -50%, 0);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  z-index: 5;
+}
+
 .ea-layer {
   position: absolute;
   inset: 0;
@@ -131,6 +147,7 @@
   display: block;
   pointer-events: none;
   user-select: none;
+  opacity: 0;
   transform-origin: center center;
   will-change: transform, opacity;
 }
@@ -138,7 +155,7 @@
 .ea-layer-1 { z-index: 1; }
 .ea-layer-2 { z-index: 2; }
 .ea-layer-3 { z-index: 3; }
-.ea-layer-4 { z-index: 4; opacity: 1; }
+.ea-layer-4 { z-index: 4; }
 
 .ea-dots-layer {
   position: absolute;

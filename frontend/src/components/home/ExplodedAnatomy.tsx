@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import assembledPc from "../../assets/murphy-assembled.webp";
 import layer1Base from "../../assets/exploded-l1-base.webp";
 import layer2Pcb from "../../assets/exploded-l2-pcb.webp";
 import layer3Crt from "../../assets/exploded-l3-crt.webp";
@@ -63,13 +64,14 @@ const LAYERS: AnatomyLayer[] = [
   },
 ];
 
-// Clean zero-overlap compact stack -> wide exploded CAD positions (% of 324×725).
-// Full native scale 1.0 & opacity 1.0 throughout for zero ghosting/artifacts.
+// Clean inward launch -> wide exploded CAD positions (% of 324×725 stack).
+// At rest (unfold = 0) only the single factory-assembled PC renders cleanly;
+// as scrolling begins, it cross-dissolves into these 4 crisp layers gliding apart.
 const LAYER_TRAVEL = {
-  l4: { closed: 10.2, open: -4.2 },
-  l3: { closed: 5.0, open: -1.2 },
-  l2: { closed: -2.2, open: 1.4 },
-  l1: { closed: -6.3, open: 4.0 },
+  l4: { closed: 11.8, open: -3.8 },
+  l3: { closed: 5.8, open: -1.0 },
+  l2: { closed: -2.8, open: 1.2 },
+  l1: { closed: -7.6, open: 3.8 },
 };
 
 function easeInOutQuad(t: number): number {
@@ -83,6 +85,7 @@ function easeInOutCubic(t: number): number {
 function ExplodedAnatomy() {
   const [activeId, setActiveId] = useState<string>("rag");
   const trackRef = useRef<HTMLElement>(null);
+  const assembledRef = useRef<HTMLImageElement>(null);
   const l1Ref = useRef<HTMLImageElement>(null);
   const l2Ref = useRef<HTMLImageElement>(null);
   const l3Ref = useRef<HTMLImageElement>(null);
@@ -92,9 +95,9 @@ function ExplodedAnatomy() {
   const dotsRef = useRef<HTMLDivElement>(null);
 
   /**
-   * Pure GPU-composited scroll-linked unfolding (ZERO React re-renders!).
-   * - Desktop (>980px): pins the workstation in a sticky viewport while all 4
-   *   hardware layers smoothly separate and side callouts slide outward.
+   * Pure GPU-composited scroll-linked teardown (ZERO React re-renders!).
+   * - Desktop (>980px): stays a single sealed assembled PC until Section 2
+   *   locks at the top, holds a beat, then unseals and unfolds all 4 layers.
    * - Mobile (<=980px): unfolds naturally as the section scrolls into view.
    */
   useEffect(() => {
@@ -105,13 +108,29 @@ function ExplodedAnatomy() {
       "(prefers-reduced-motion: reduce)",
     ).matches;
 
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
     const applyProgress = (rawProgress: number) => {
-      const p = Math.max(0, Math.min(1, rawProgress));
-      // Hold compact across p: 0.00 -> 0.12 so the eye registers it first,
-      // then smoothly unfold across p: 0.12 -> 0.72, holding open after.
+      const p = clamp01(rawProgress);
+      // Hold 100% assembled across p: 0.00 -> 0.14 so the sealed PC clearly
+      // registers first, unfold cleanly across p: 0.14 -> 0.78, then hold open.
       const unfold = prefersReduced
         ? 1
-        : easeInOutQuad(Math.max(0, Math.min(1, (p - 0.12) / 0.6)));
+        : easeInOutQuad(clamp01((p - 0.14) / 0.64));
+
+      // Cross-dissolve from the solid assembled PC into the 4 separating layers
+      const assembledOpacity = prefersReduced
+        ? 0
+        : 1 - easeInOutCubic(clamp01((unfold - 0.02) / 0.22));
+      const assembledScale = 1 + 0.045 * clamp01(unfold / 0.26);
+      const layerOpacity = prefersReduced
+        ? 1
+        : easeInOutQuad(clamp01(unfold / 0.18));
+
+      if (assembledRef.current) {
+        assembledRef.current.style.opacity = assembledOpacity.toFixed(3);
+        assembledRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${assembledScale.toFixed(4)})`;
+      }
 
       const setLayer = (
         el: HTMLImageElement | null,
@@ -119,6 +138,7 @@ function ExplodedAnatomy() {
       ) => {
         if (!el) return;
         const ty = travel.closed + (travel.open - travel.closed) * unfold;
+        el.style.opacity = layerOpacity.toFixed(3);
         el.style.transform = `translate3d(0, ${ty.toFixed(2)}%, 0)`;
       };
 
@@ -130,7 +150,7 @@ function ExplodedAnatomy() {
       // Side callout cards + dots slide cleanly out right as the layers separate
       const cardProgress = prefersReduced
         ? 1
-        : easeInOutCubic(Math.max(0, Math.min(1, (unfold - 0.32) / 0.58)));
+        : easeInOutCubic(clamp01((unfold - 0.36) / 0.54));
       const slidePx = ((1 - cardProgress) * 26).toFixed(1);
 
       if (leftColRef.current) {
@@ -162,14 +182,14 @@ function ExplodedAnatomy() {
       const isDesktop = window.innerWidth > 980;
 
       if (isDesktop) {
-        // Stay 100% compact until Section 2 locks at the top (rect.top <= 0),
+        // Stay 100% assembled until Section 2 locks at the top (rect.top <= 0),
         // then unfold cleanly across the sticky scroll range.
         const scrollable = Math.max(1, rect.height - vh);
         applyProgress(-rect.top / scrollable);
       } else {
-        // Mobile: stay compact until near center, then unfold cleanly
-        const startTop = vh * 0.42;
-        const endTop = -vh * 0.14;
+        // Mobile: stay assembled until comfortably in view, then unfold smoothly
+        const startTop = vh * 0.46;
+        const endTop = -vh * 0.16;
         applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
       }
     };
@@ -247,9 +267,16 @@ function ExplodedAnatomy() {
             })}
           </div>
 
-          {/* Center 4-layer scroll-unfolding translucent computer stack */}
+          {/* Center assembled PC -> 4-layer scroll-unfolding translucent stack */}
           <div className="ea-model-wrap">
             <div className="ea-stack-frame">
+              <img
+                ref={assembledRef}
+                src={assembledPc}
+                alt="MURPHY fully assembled translucent CRT computer"
+                className="ea-assembled"
+                draggable={false}
+              />
               <img
                 ref={l1Ref}
                 src={layer1Base}
