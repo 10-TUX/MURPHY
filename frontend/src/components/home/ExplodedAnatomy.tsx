@@ -73,8 +73,8 @@ const CLOSED_POSE = {
   l1: { x: 0, y: -25.66, s: 1.0, o: 1.0 },
 };
 
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
+function easeInOutQuad(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
 function easeInOutCubic(t: number): number {
@@ -108,8 +108,8 @@ function ExplodedAnatomy() {
 
     const applyProgress = (rawProgress: number) => {
       const p = Math.max(0, Math.min(1, rawProgress));
-      // Responsive ease-out starts unfolding immediately as Section 2 arrives
-      const unfold = prefersReduced ? 1 : easeOutCubic(p);
+      // Smooth symmetric unfold once Section 2 actually settles into view
+      const unfold = prefersReduced ? 1 : easeInOutQuad(p);
       const inv = 1 - unfold;
 
       const setLayer = (
@@ -166,15 +166,16 @@ function ExplodedAnatomy() {
       const isDesktop = window.innerWidth > 980;
 
       if (isDesktop) {
-        // Begin unfolding as soon as Section 2 scrolls into the lower-mid screen
-        // and finish exploding shortly after sticky lock for instant response!
-        const startTop = vh * 0.58;
-        const endTop = -Math.max(1, rect.height - vh) * 0.62;
+        // Goldilocks timing: stay sealed while entering, start gliding apart
+        // right as Section 2 reaches view (rect.top <= 0.16 * vh), and finish
+        // comfortably before the orange curtain arrives.
+        const startTop = vh * 0.16;
+        const endTop = -Math.max(1, rect.height - vh) * 0.68;
         applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
       } else {
-        // Immediate natural unfold on mobile as the model enters the viewport
-        const startTop = vh * 0.85;
-        const endTop = vh * 0.14;
+        // Mobile: stay closed until mostly visible, then unfold cleanly
+        const startTop = vh * 0.52;
+        const endTop = -vh * 0.08;
         applyProgress((startTop - rect.top) / Math.max(1, startTop - endTop));
       }
     };

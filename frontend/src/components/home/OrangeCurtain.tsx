@@ -21,9 +21,47 @@ const TERMINAL_LINES = [
 
 const STATS = [
   { value: "30+", label: "CODE EXTENSIONS" },
-  { value: "153", label: "PASSING TESTS" },
+  { value: "160+", label: "PASSING TESTS" },
   { value: "SSE", label: "LIVE STREAMING" },
   { value: "2x PNG", label: "FLOW EXPORTS" },
+];
+
+const OSS_MODULES = [
+  {
+    code: "01",
+    title: "ONE-CLICK ONBOARDING",
+    desc: "Auto-extracts setup, run, test, and lint commands from README, package.json, Makefile, CMake, and GitHub CI workflows—exportable as Markdown.",
+    tag: "ZERO LLM",
+  },
+  {
+    code: "02",
+    title: "MULTI-LANGUAGE FLOW GRAPH",
+    desc: "Maps Python, JS/TS, C/C++, Go, Rust, and Java imports into interactive layers with 2-hop blast-radius highlighting and crisp 2× PNG / SVG exports.",
+    tag: "6 LANGUAGES",
+  },
+  {
+    code: "03",
+    title: "ISSUE → FIX PLANNER",
+    desc: "Paste any public GitHub issue URL or bug report to pinpoint target files, detect matching tests, and draft a grounded step-by-step PR checklist.",
+    tag: "PR COPILOT",
+  },
+  {
+    code: "04",
+    title: "PR / DIFF REVIEWER",
+    desc: "Review a GitHub PR link or pasted git diff against the indexed repository—summarizing changes, edge-case risks, and missing test coverage.",
+    tag: "DIFF CHECK",
+  },
+];
+
+const SUPPORTED_LANGS = [
+  "Python",
+  "TypeScript / JS",
+  "C / C++",
+  "Go",
+  "Rust",
+  "Java",
+  "Hybrid BM25 + FAISS",
+  "Persistent Sessions",
 ];
 
 /**
@@ -164,6 +202,42 @@ function OrangeCurtain({
       className="oc-scroll-track"
       aria-label="Capabilities and quick launch"
     >
+      {/* Sticky open-source toolkit revealed seamlessly directly behind the rising orange curtain */}
+      <div className="oc-under-sticky">
+        <div className="oc-under-inner">
+          <div className="oc-under-head">
+            <span className="oc-under-kicker">&gt; BUILT_FOR_OPEN_SOURCE // WORKFLOW</span>
+            <h2 className="oc-under-title">
+              FROM FIRST CLONE TO CLEAN PULL REQUEST.
+            </h2>
+            <p className="oc-under-sub">
+              Every tab in MURPHY is designed to help contributors understand
+              unfamiliar codebases quickly, check what might break, and ship
+              verified changes.
+            </p>
+          </div>
+
+          <div className="oc-oss-grid">
+            {OSS_MODULES.map((mod) => (
+              <article key={mod.code} className="oc-oss-card">
+                <div className="oc-oss-top">
+                  <span className="oc-oss-code">{mod.code}</span>
+                  <span className="oc-oss-tag">{mod.tag}</span>
+                </div>
+                <h3>{mod.title}</h3>
+                <p>{mod.desc}</p>
+              </article>
+            ))}
+          </div>
+
+          <div className="oc-lang-strip">
+            {SUPPORTED_LANGS.map((lang) => (
+              <span key={lang}>{lang}</span>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* Pure GPU-composited solid trapezoid layer (static clip-path, scaled with transform) */}
       <div
         className="oc-wipe-layer"
@@ -187,7 +261,7 @@ function OrangeCurtain({
           </div>
         </div>
 
-        {/* Floating terminal transcript + coiled serial data cable over full-bleed Matrix rain */}
+        {/* Floating terminal transcript over full-bleed Matrix rain */}
         <div className="oc-stage">
           <div className="oc-terminal-card">
             <div className="oc-terminal-head">
@@ -207,22 +281,6 @@ function OrangeCurtain({
               </div>
             </div>
           </div>
-
-          <svg
-            viewBox="0 0 120 340"
-            className="oc-coil-svg"
-            aria-hidden="true"
-          >
-            <path
-              d="M60 8 L60 36 C96 42, 96 64, 60 70 C24 76, 24 98, 60 104 C96 110, 96 132, 60 138 C24 144, 24 166, 60 172 C96 178, 96 200, 60 206 C24 212, 24 234, 60 240 L60 282 L88 282"
-              fill="none"
-              stroke="#171a16"
-              strokeWidth="9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle cx="92" cy="282" r="22" fill="#171a16" />
-          </svg>
         </div>
 
         {/* Crisp bottom proof stats & quick launch CTAs */}
