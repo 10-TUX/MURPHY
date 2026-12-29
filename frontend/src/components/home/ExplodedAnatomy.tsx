@@ -173,7 +173,7 @@ function ExplodedAnatomy() {
       return;
     }
 
-    const computeTarget = () => {
+    const computeProgress = () => {
       const rect = track.getBoundingClientRect();
       const vh = window.innerHeight;
       const isDesktop = window.innerWidth > 980;
@@ -191,42 +191,25 @@ function ExplodedAnatomy() {
       return clamp01((startTop - rect.top) / Math.max(1, startTop - endTop));
     };
 
-    let targetP = computeTarget();
-    let currentP = targetP;
+    // Locked 1:1 to HomePage's unified dt-normalized smooth scroll loop so
+    // Section 2 feels 100% cohesive with Sections 1, 3, and 4 (no double lag!).
     let rafId = 0;
 
-    applyProgress(currentP);
-
-    const tick = () => {
-      const diff = targetP - currentP;
-      if (Math.abs(diff) < 0.0005) {
-        currentP = targetP;
-        applyProgress(currentP);
-        rafId = 0;
-        return;
-      }
-      // Smooth exponential damping turns discrete wheel steps into liquid motion
-      currentP += diff * 0.13;
-      applyProgress(currentP);
-      rafId = window.requestAnimationFrame(tick);
+    const update = () => {
+      rafId = 0;
+      applyProgress(computeProgress());
     };
 
-    const schedule = () => {
-      targetP = computeTarget();
-      if (!rafId) rafId = window.requestAnimationFrame(tick);
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
     };
 
-    const onResize = () => {
-      targetP = computeTarget();
-      currentP = targetP;
-      applyProgress(currentP);
-    };
-
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", onResize, { passive: true });
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);

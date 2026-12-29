@@ -20,6 +20,7 @@
   flex-direction: column;
   justify-content: center;
   overflow: hidden;
+  contain: layout paint style;
 }
 
 /* Giant subtle kinetic typography behind the unfolding model */
@@ -44,6 +45,7 @@
   letter-spacing: -0.03em;
   line-height: 0.86;
   color: rgba(23, 26, 22, 0.08);
+  will-change: transform;
   animation: eaMarquee 36s linear infinite;
 }
 
@@ -113,13 +115,13 @@
   padding: 0 12px;
 }
 
-/* Exact aspect ratio of the 324×725 sliced hardware stack */
+/* Exact aspect ratio of the 324×725 sliced hardware stack.
+   No live parent drop-shadow filter so all 5 layers animate on the GPU at 60–144 fps. */
 .ea-stack-frame {
   position: relative;
   height: 100%;
   aspect-ratio: 324 / 725;
   max-width: 100%;
-  filter: drop-shadow(0 20px 24px rgba(23, 26, 22, 0.2));
 }
 
 .ea-assembled {

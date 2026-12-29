@@ -294,7 +294,6 @@
 
 .hw-card {
   background: var(--surface-card);
-  backdrop-filter: blur(10px);
   border: 1.25px solid var(--border-strong);
   border-radius: 8px;
   box-shadow: var(--shadow-panel);

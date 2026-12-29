@@ -14,12 +14,34 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+function canScrollWithin(target: EventTarget | null, deltaY: number): boolean {
+  let node = target instanceof HTMLElement ? target : null;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY;
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      node.scrollHeight > node.clientHeight + 1
+    ) {
+      if (deltaY > 0 && node.scrollTop + node.clientHeight < node.scrollHeight - 1) {
+        return true;
+      }
+      if (deltaY < 0 && node.scrollTop > 0) {
+        return true;
+      }
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 function HomePage() {
   const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
   const orangeTrackRef = useRef<HTMLDivElement>(null);
   const hudPctRef = useRef<HTMLSpanElement>(null);
   const ctaBtnRef = useRef<HTMLButtonElement>(null);
+  const scrollToYRef = useRef<((y: number) => void) | null>(null);
 
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     try {
@@ -71,6 +93,10 @@ function HomePage() {
 
     const pctEls = Array.from(root.querySelectorAll<HTMLElement>("[data-scroll-pct]"));
 
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
     let rafId = 0;
     let lastPct = -1;
     let maxScroll = 1;
@@ -83,6 +109,7 @@ function HomePage() {
     let rainActive = false;
     let ctaHidden = false;
     let contentEventsOn = false;
+    let orangeVisible = false;
 
     const measure = () => {
       vw = window.innerWidth;
@@ -109,6 +136,14 @@ function HomePage() {
       content.style.pointerEvents = on ? "auto" : "none";
     };
 
+    const setOrangeVisible = (on: boolean) => {
+      if (orangeVisible === on) return;
+      orangeVisible = on;
+      const v = on ? "visible" : "hidden";
+      wipe.style.visibility = v;
+      content.style.visibility = v;
+    };
+
     const setCtaVisibility = (hidden: boolean, opacity: number) => {
       if (cta && ctaHidden !== hidden) {
         ctaHidden = hidden;
@@ -124,9 +159,8 @@ function HomePage() {
       }
     };
 
-    const update = () => {
+    const update = (sy = window.scrollY) => {
       rafId = 0;
-      const sy = window.scrollY;
 
       const pct = Math.max(0, Math.min(100, Math.round((sy / maxScroll) * 100)));
       if (pct !== lastPct) {
@@ -138,13 +172,14 @@ function HomePage() {
 
       // Track normalized progress across the orange scroll section:
       //   0.00 -> track top hits viewport bottom
-      //   0.34 -> trapezoid finishes expanding into full-screen orange
+      //   0.30 -> trapezoid finishes expanding into full-screen orange
       //   0.72 -> begins sliding cleanly up off the screen
       //   1.00 -> fully exited above viewport
       const p = (sy + vh - trackTopDoc) / totalSpan;
 
       if (p <= 0.002) {
-        // Above the orange section: button visible, orange layers dormant
+        // Above the orange section: button visible, orange layers dormant (no overdraw!)
+        setOrangeVisible(false);
         wipe.style.opacity = "0";
         wipe.style.transform = `translate3d(0, 0, 0) scale(${sx0.toFixed(4)}, ${sy0.toFixed(4)})`;
         content.style.opacity = "0";
@@ -156,7 +191,8 @@ function HomePage() {
       }
 
       if (p >= 0.998) {
-        // Scrolled past the orange section: everything hidden INCLUDING Load Codebase button
+        // Scrolled past the orange section: hide layers & button completely
+        setOrangeVisible(false);
         wipe.style.opacity = "0";
         content.style.opacity = "0";
         setContentEvents(false);
@@ -164,6 +200,8 @@ function HomePage() {
         setCtaVisibility(true, 0);
         return;
       }
+
+      setOrangeVisible(true);
 
       // Fade out & hide LOAD CODEBASE button immediately as it turns into the orange wipe
       if (p < 0.06) {
@@ -179,14 +217,11 @@ function HomePage() {
 
       if (p <= 0.30) {
         // Phase 1: trapezoid scales up smoothly from exact button box to full viewport
-        // 1.30× X ensures the 10% top inset spans -2vw..102vw with zero edge gap
         const e = easeInOutCubic(Math.min(1, p / 0.30));
         const sx = sx0 + (1.3 - sx0) * e;
         const syScale = sy0 + (1.02 - sy0) * e;
         wipe.style.opacity = "1";
         wipe.style.transform = `translate3d(0, 0, 0) scale(${sx.toFixed(4)}, ${syScale.toFixed(4)})`;
-
-        // Keep content completely invisible until trapezoid fills the entire screen
         content.style.opacity = "0";
         content.style.transform = "translate3d(0, 0, 0)";
       } else if (p <= 0.42) {
@@ -217,27 +252,143 @@ function HomePage() {
       }
     };
 
+    // Unified frame-rate-independent smooth wheel scrolling (desktop only;
+    // mobile touch momentum stays 100% native 120Hz hardware-accelerated).
+    let targetY = window.scrollY;
+    let currentY = window.scrollY;
+    let lastWrittenY = window.scrollY;
+    let prevWrittenY = window.scrollY;
+    let smoothRaf = 0;
+    let lastTime = 0;
+    const clampScroll = (y: number) => Math.max(0, Math.min(maxScroll, y));
+
+    const writeScroll = (y: number) => {
+      prevWrittenY = lastWrittenY;
+      lastWrittenY = Math.round(y);
+      window.scrollTo({ top: lastWrittenY, behavior: "instant" });
+    };
+
+    const stopSmooth = () => {
+      if (smoothRaf) {
+        window.cancelAnimationFrame(smoothRaf);
+        smoothRaf = 0;
+        lastTime = 0;
+      }
+      currentY = window.scrollY;
+      targetY = window.scrollY;
+      lastWrittenY = window.scrollY;
+      prevWrittenY = window.scrollY;
+    };
+
+    const smoothTick = (now: number) => {
+      const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 1 / 60;
+      lastTime = now;
+      const diff = targetY - currentY;
+
+      if (Math.abs(diff) < 0.5) {
+        currentY = targetY;
+        writeScroll(currentY);
+        update(lastWrittenY);
+        smoothRaf = 0;
+        lastTime = 0;
+        return;
+      }
+
+      // Exponential smoothing independent of 60Hz / 120Hz / 144Hz refresh rate
+      const factor = 1 - Math.exp(-10.5 * dt);
+      currentY += diff * factor;
+      writeScroll(currentY);
+      update(lastWrittenY);
+      smoothRaf = window.requestAnimationFrame(smoothTick);
+    };
+
+    const startSmoothTo = (nextTarget: number) => {
+      targetY = clampScroll(nextTarget);
+      if (prefersReduced) {
+        currentY = targetY;
+        writeScroll(currentY);
+        update(lastWrittenY);
+        return;
+      }
+      if (!smoothRaf) {
+        lastTime = 0;
+        smoothRaf = window.requestAnimationFrame(smoothTick);
+      }
+    };
+
+    scrollToYRef.current = startSmoothTo;
+
+    const onWheel = (event: WheelEvent) => {
+      if (prefersReduced || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (canScrollWithin(event.target, event.deltaY)) return;
+
+      event.preventDefault();
+      const mult =
+        event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? vh : 1;
+      const delta = event.deltaY * mult;
+      startSmoothTo(targetY + delta);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const navKeys = [
+        "ArrowUp",
+        "ArrowDown",
+        "PageUp",
+        "PageDown",
+        "Home",
+        "End",
+        " ",
+      ];
+      if (navKeys.includes(event.key)) {
+        stopSmooth();
+      }
+    };
+
     const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(update);
+      const sy = window.scrollY;
+      // Ignore async scroll events emitted by our own smoothTick writeScroll()
+      if (
+        smoothRaf &&
+        (Math.abs(sy - lastWrittenY) <= 4 || Math.abs(sy - prevWrittenY) <= 4)
+      ) {
+        return;
+      }
+      // User moved scroll via scrollbar drag, keyboard nav, or native mobile touch
+      if (smoothRaf) {
+        stopSmooth();
+      } else {
+        currentY = sy;
+        targetY = sy;
+        lastWrittenY = sy;
+        prevWrittenY = sy;
+      }
+      if (!rafId) rafId = window.requestAnimationFrame(() => update(window.scrollY));
     };
 
     const onResize = () => {
       measure();
-      update();
+      stopSmooth();
+      update(window.scrollY);
     };
 
     const ro = new ResizeObserver(onResize);
     ro.observe(root);
 
     measure();
-    update();
+    update(window.scrollY);
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKeyDown, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
     return () => {
+      scrollToYRef.current = null;
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       ro.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (smoothRaf) window.cancelAnimationFrame(smoothRaf);
     };
   }, []);
 
@@ -252,7 +403,11 @@ function HomePage() {
 
   const scrollToUploader = useCallback((mode?: "zip" | "local" | "github") => {
     if (mode) setUploadMode(mode);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (scrollToYRef.current) {
+      scrollToYRef.current(0);
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
     window.setTimeout(() => {
       const target = document.querySelector<HTMLElement>(
         ".hw-screen-overlay input:not([type='hidden']), .hw-screen-overlay [role='button']",
