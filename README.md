@@ -205,5 +205,5 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup notes, PR guidelines, an
 <br>
 
 <div align="center">
-  <sub>Provided for educational and portfolio purposes.</sub>
+  <sub>Released under the <a href="LICENSE">MIT License</a>.</sub>
 </div>
