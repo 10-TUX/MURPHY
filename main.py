@@ -77,14 +77,37 @@ app.include_router(issue_plan_router)
 app.include_router(pr_review_router)
 
 # ── CORS Middleware ─────────────────────────────────────
-# Allow React + Vite frontend (and dev tools) to communicate with the API.
+# Restrict origins explicitly so arbitrary websites cannot query a local backend.
+# In debug mode, private LAN origins are also allowed for phone testing.
+_allowed_origins = [
+    origin.strip()
+    for origin in settings.allowed_origins.split(",")
+    if origin.strip()
+]
+_dev_lan_origin_regex = (
+    r"^https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|"
+    r"172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?$"
+    if settings.debug
+    else None
+)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Tighten in production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins,
+    allow_origin_regex=_dev_lan_origin_regex,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+# ── Baseline Security Headers Middleware ────────────────
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
 
 
 # ── Root / Health Check ─────────────────────────────────

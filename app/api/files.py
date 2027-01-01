@@ -5,7 +5,11 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from app.models.api_models import FileContentResponse, FilesResponse
-from app.services.repository_service import collect_file_metadata, read_file_content
+from app.services.repository_service import (
+    _is_ignored_filename,
+    collect_file_metadata,
+    read_file_content,
+)
 from app.services.session_service import session_service
 from app.utils.language_detector import detect_language
 
@@ -46,12 +50,24 @@ async def get_file_content(session_id: str, path: str) -> FileContentResponse:
         )
 
     repo_root = session.repository_path.resolve()
-    target = (repo_root / path).resolve()
+    raw_target = repo_root / path
+    if raw_target.is_symlink():
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid file path.",
+        )
+    target = raw_target.resolve()
 
     if not target.is_relative_to(repo_root):
         raise HTTPException(
             status_code=400,
             detail="Invalid file path.",
+        )
+
+    if _is_ignored_filename(target.name):
+        raise HTTPException(
+            status_code=403,
+            detail="Access to sensitive or ignored files is blocked.",
         )
 
     if not target.is_file():

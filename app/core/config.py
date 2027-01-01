@@ -83,9 +83,22 @@ class Settings(BaseSettings):
         description="Persist session metadata and FAISS indexes across server restarts",
     )
 
+    # ── Security & Access Control ───────────────────────
+    allow_local_paths: bool = Field(
+        default=True,
+        description="Allow loading repositories from local server filesystem paths (disable in shared/public deployments)",
+    )
+
+    allowed_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173",
+        description="Comma-separated list of allowed CORS origins",
+    )
+
     # ── Upload Settings ─────────────────────────────────
     upload_dir: str = Field(default="./uploads")
     max_upload_size_mb: int = Field(default=100)
+    max_extracted_size_mb: int = Field(default=500)
+    max_zip_entries: int = Field(default=10000)
 
     model_config = SettingsConfigDict(
         env_file=".env",

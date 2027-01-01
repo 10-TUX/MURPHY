@@ -7,9 +7,10 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from langchain_core.documents import Document
 
+from app.core.config import get_settings
 from app.models.api_models import QueryRequest, QueryResponse
 from app.services.rag_service import RAGService
-from app.services.repository_service import read_file_content
+from app.services.repository_service import _is_ignored_filename, read_file_content
 from app.services.session_service import session_service
 
 
@@ -33,8 +34,15 @@ def _load_attached_documents(
         cleaned = raw_path.replace("\\", "/").strip()
         if not cleaned or cleaned in seen:
             continue
-        target = (repo_root / cleaned).resolve()
-        if not target.is_relative_to(repo_root) or not target.is_file():
+        raw_target = repo_root / cleaned
+        if raw_target.is_symlink():
+            continue
+        target = raw_target.resolve()
+        if (
+            not target.is_relative_to(repo_root)
+            or not target.is_file()
+            or _is_ignored_filename(target.name)
+        ):
             continue
         try:
             content = read_file_content(target)
@@ -141,9 +149,14 @@ async def query(
                     "Update GOOGLE_API_KEY in .env and restart the backend server."
                 ),
             ) from exc
+        detail = (
+            f"LLM provider error: {error_text}"
+            if get_settings().debug
+            else "LLM provider error."
+        )
         raise HTTPException(
             status_code=502,
-            detail=f"LLM provider error: {error_text}",
+            detail=detail,
         ) from exc
 
 
@@ -213,7 +226,11 @@ async def query_stream(
                     "Update GOOGLE_API_KEY in .env and restart the backend server."
                 )
             else:
-                detail = f"LLM provider error: {error_text}"
+                detail = (
+                    f"LLM provider error: {error_text}"
+                    if get_settings().debug
+                    else "LLM provider error."
+                )
             yield _sse_event({"type": "error", "detail": detail})
 
     return StreamingResponse(

@@ -454,7 +454,14 @@ def test_upload_github_url_clones_and_creates_session(mock_indexing_service):
     assert data["file_count"] == 1
     assert data["filename"] == "MURPHY"
     assert session_service.get_session(data["session_id"]) is not None
-    assert mock_run.call_args.args[0][:4] == ["git", "clone", "--depth", "1"]
+    assert mock_run.call_args.args[0][:6] == [
+        "git",
+        "-c",
+        "core.symlinks=false",
+        "clone",
+        "--depth",
+        "1",
+    ]
 
 
 

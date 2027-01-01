@@ -84,16 +84,23 @@ async def load_demo_repo() -> RepositoryUploadResponse:
 
 
 _GITHUB_URL_RE = re.compile(
-    r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?/?$"
+    r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
 )
 
 
 def _normalize_github_url(raw_url: str) -> str:
     cleaned = raw_url.strip()
-    if not _GITHUB_URL_RE.match(cleaned):
+    match = _GITHUB_URL_RE.match(cleaned)
+    if not match:
         raise HTTPException(
             status_code=400,
             detail="Only valid public https://github.com/<owner>/<repo> URLs are supported.",
+        )
+    owner, repo = match.groups()
+    if owner in {".", ".."} or repo in {".", ".."} or ".." in owner or ".." in repo:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid GitHub repository owner or name.",
         )
     return cleaned.rstrip("/")
 
@@ -150,7 +157,12 @@ async def upload_repo(
         repo_name = normalized_url.rsplit("/", 1)[-1].removesuffix(".git")
         workspace_dir = _create_workspace_dir("gh_", session_id, settings)
         try:
-            clone_path = workspace_dir / repo_name
+            clone_path = (workspace_dir / repo_name).resolve()
+            if not clone_path.is_relative_to(workspace_dir.resolve()):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid GitHub repository name.",
+                )
             git_env = {
                 **os.environ,
                 "GIT_TERMINAL_PROMPT": "0",
@@ -159,7 +171,17 @@ async def upload_repo(
             try:
                 proc = await asyncio.to_thread(
                     subprocess.run,
-                    ["git", "clone", "--depth", "1", "--", normalized_url, str(clone_path)],
+                    [
+                        "git",
+                        "-c",
+                        "core.symlinks=false",
+                        "clone",
+                        "--depth",
+                        "1",
+                        "--",
+                        normalized_url,
+                        str(clone_path),
+                    ],
                     shell=False,
                     capture_output=True,
                     text=True,
@@ -225,8 +247,13 @@ async def upload_repo(
                 shutil.rmtree(vs_dir, ignore_errors=True)
             raise
 
-    # Local path repository
+    # Local path repository (disabled when ALLOW_LOCAL_PATHS=false)
     if repository_path is not None:
+        if not settings.allow_local_paths:
+            raise HTTPException(
+                status_code=403,
+                detail="Local filesystem repository loading is disabled on this server.",
+            )
         path = Path(repository_path).resolve()
         if not path.exists():
             raise HTTPException(
@@ -315,6 +342,8 @@ async def upload_repo(
                 repository_path = extract_repository(
                     zip_path=temp_path,
                     destination=extraction_path,
+                    max_extracted_bytes=settings.max_extracted_size_mb * 1024 * 1024,
+                    max_entries=settings.max_zip_entries,
                 )
             except (FileNotFoundError, ValueError) as exc:
                 raise HTTPException(

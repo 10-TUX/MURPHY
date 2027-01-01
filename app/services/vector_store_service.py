@@ -1,6 +1,9 @@
 """MURPHY - Vector Store Service
 Provides FAISS - based vector storage and similarity search for code/document chunks."""
 
+import hashlib
+import hmac
+import json
 from pathlib import Path
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
@@ -83,11 +86,19 @@ class VectorStoreService:
             search_kwargs=search_kwargs,
         )
 
+    @staticmethod
+    def _sha256_file(file_path: Path) -> str:
+        digest = hashlib.sha256()
+        with file_path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
     def save(
         self,
         path: str | Path,
     ) -> None:
-        """Persist the FAISS vector store to disk"""
+        """Persist the FAISS vector store to disk with SHA-256 integrity checksums."""
         if self.vectorstore is None:
             raise ValueError("Vector store has not been created.")
 
@@ -97,15 +108,48 @@ class VectorStoreService:
         # Saves the vectorstore to disk
         self.vectorstore.save_local(str(save_path))
 
+        checksums = {}
+        for filename in ("index.faiss", "index.pkl"):
+            fp = save_path / filename
+            if fp.is_file():
+                checksums[filename] = self._sha256_file(fp)
+        (save_path / "checksums.json").write_text(
+            json.dumps(checksums, sort_keys=True),
+            encoding="utf-8",
+        )
+
     def load(
         self,
         path: str | Path,
     ) -> FAISS:
-        """Load a previously saved FAISS vector store from disk"""
+        """Verify integrity checksums and load a previously saved FAISS vector store."""
         load_path = Path(path)
 
         if not load_path.exists():
             raise FileNotFoundError(f"Vector store path does not exist: {load_path}")
+
+        manifest_path = load_path / "checksums.json"
+        if not manifest_path.is_file():
+            raise ValueError("Vector store integrity manifest missing; refusing to load.")
+
+        try:
+            expected = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("Vector store integrity manifest is unreadable.") from exc
+
+        if not isinstance(expected, dict) or not {"index.faiss", "index.pkl"} <= expected.keys():
+            raise ValueError("Vector store integrity manifest is incomplete.")
+
+        for filename in ("index.faiss", "index.pkl"):
+            fp = load_path / filename
+            if not fp.is_file():
+                raise FileNotFoundError(f"Vector store file missing: {fp}")
+            actual = self._sha256_file(fp)
+            stored = str(expected.get(filename, ""))
+            if not hmac.compare_digest(actual, stored):
+                raise ValueError(
+                    f"Vector store integrity check failed for {filename}; refusing to load."
+                )
 
         self.vectorstore = FAISS.load_local(
             str(load_path),
