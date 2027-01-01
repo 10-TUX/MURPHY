@@ -94,6 +94,20 @@ class Settings(BaseSettings):
         description="Comma-separated list of allowed CORS origins",
     )
 
+    murphy_api_token: str = Field(
+        default="",
+        description="Optional bearer/X-API-Key token required for /api/* routes when set",
+    )
+
+    rate_limit_enabled: bool = Field(
+        default=True,
+        description="Enable per-IP sliding-window rate limiting on /api/* routes",
+    )
+
+    rate_limit_upload_per_min: int = Field(default=10)
+    rate_limit_llm_per_min: int = Field(default=30)
+    rate_limit_default_per_min: int = Field(default=120)
+
     # ── Upload Settings ─────────────────────────────────
     upload_dir: str = Field(default="./uploads")
     max_upload_size_mb: int = Field(default=100)

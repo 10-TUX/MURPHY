@@ -25,6 +25,19 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL
 ).replace(/\/+$/, "");
 
+const API_TOKEN = (import.meta.env.VITE_API_TOKEN ?? "").trim();
+
+function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  if (!API_TOKEN) {
+    return fetch(url, init);
+  }
+  const headers = new Headers(init.headers);
+  if (!headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${API_TOKEN}`);
+  }
+  return fetch(url, { ...init, headers });
+}
+
 async function parseErrorMessage(
   response: Response,
   fallback: string,
@@ -43,7 +56,7 @@ export async function uploadRepository(
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}/api/repo/upload`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/repo/upload`, {
     method: "POST",
     body: formData,
   });
@@ -63,7 +76,7 @@ export async function uploadLocalRepository(
   const formData = new FormData();
   formData.append("repository_path", repositoryPath.trim());
 
-  const response = await fetch(`${API_BASE_URL}/api/repo/upload`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/repo/upload`, {
     method: "POST",
     body: formData,
   });
@@ -78,7 +91,7 @@ export async function uploadLocalRepository(
 }
 
 export async function loadDemoRepository(): Promise<RepositoryUploadResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/repo/demo`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/repo/demo`, {
     method: "POST",
   });
 
@@ -97,7 +110,7 @@ export async function uploadGithubRepository(
   const formData = new FormData();
   formData.append("github_url", githubUrl.trim());
 
-  const response = await fetch(`${API_BASE_URL}/api/repo/upload`, {
+  const response = await apiFetch(`${API_BASE_URL}/api/repo/upload`, {
     method: "POST",
     body: formData,
   });
@@ -115,7 +128,7 @@ export async function getStatus(sessionId?: string): Promise<StatusResponse> {
   const query = sessionId
     ? `?session_id=${encodeURIComponent(sessionId)}`
     : "";
-  const response = await fetch(`${API_BASE_URL}/api/status${query}`);
+  const response = await apiFetch(`${API_BASE_URL}/api/status${query}`);
 
   if (!response.ok) {
     throw new Error(
@@ -127,7 +140,7 @@ export async function getStatus(sessionId?: string): Promise<StatusResponse> {
 }
 
 export async function getFiles(sessionId: string): Promise<FilesResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/files?session_id=${encodeURIComponent(sessionId)}`,
   );
 
@@ -148,7 +161,7 @@ export async function getFileContent(
     session_id: sessionId,
     path,
   });
-  const response = await fetch(`${API_BASE_URL}/api/file?${params}`);
+  const response = await apiFetch(`${API_BASE_URL}/api/file?${params}`);
 
   if (!response.ok) {
     throw new Error(
@@ -163,7 +176,7 @@ export async function getFileContent(
 }
 
 export async function getHistory(sessionId: string): Promise<HistoryResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/history?session_id=${encodeURIComponent(sessionId)}`,
   );
 
@@ -181,7 +194,7 @@ export async function queryRepository(
   question: string,
   attachedFiles?: string[],
 ): Promise<QueryResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/query?session_id=${encodeURIComponent(sessionId)}`,
     {
       method: "POST",
@@ -218,7 +231,7 @@ export async function streamQueryRepository(
   handlers: StreamQueryHandlers,
   attachedFiles?: string[],
 ): Promise<void> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/query/stream?session_id=${encodeURIComponent(sessionId)}`,
     {
       method: "POST",
@@ -278,7 +291,7 @@ export async function streamQueryRepository(
 }
 
 export async function listSessions(): Promise<SessionsResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/sessions`);
+  const response = await apiFetch(`${API_BASE_URL}/api/sessions`);
 
   if (!response.ok) {
     throw new Error(
@@ -292,7 +305,7 @@ export async function listSessions(): Promise<SessionsResponse> {
 export async function deleteSession(
   sessionId: string,
 ): Promise<DeleteSessionResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/session?session_id=${encodeURIComponent(sessionId)}`,
     { method: "DELETE" },
   );
@@ -314,7 +327,7 @@ export async function getArchitecture(
     session_id: sessionId,
     include_tests: String(includeTests),
   });
-  const response = await fetch(`${API_BASE_URL}/api/architecture?${params}`);
+  const response = await apiFetch(`${API_BASE_URL}/api/architecture?${params}`);
 
   if (!response.ok) {
     throw new Error(
@@ -331,7 +344,7 @@ export async function getArchitecture(
 export async function getOnboardingPack(
   sessionId: string,
 ): Promise<OnboardingPackResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/onboarding?session_id=${encodeURIComponent(sessionId)}`,
   );
 
@@ -351,7 +364,7 @@ export async function planIssue(
   sessionId: string,
   payload: IssuePlanRequest,
 ): Promise<IssuePlanResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/issue-plan?session_id=${encodeURIComponent(sessionId)}`,
     {
       method: "POST",
@@ -378,7 +391,7 @@ export async function reviewPullRequest(
   sessionId: string,
   payload: PRReviewRequest,
 ): Promise<PRReviewResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}/api/pr-review?session_id=${encodeURIComponent(sessionId)}`,
     {
       method: "POST",

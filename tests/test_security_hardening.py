@@ -9,7 +9,8 @@ from langchain_core.documents import Document
 from langchain_core.embeddings import FakeEmbeddings
 import pytest
 
-from main import app
+from main import app, _rate_limiter
+from app.core.rate_limiter import SlidingWindowRateLimiter
 from app.services.prompt_service import PromptService
 from app.services.repository_service import discover_files, extract_repository
 from app.services.session_service import session_service
@@ -135,3 +136,77 @@ def test_rag_prompt_fences_repository_context_as_untrusted():
     assert "<repository_context>" in system_text
     assert "</repository_context>" in system_text
     assert "untrusted data" in system_text.lower()
+
+
+def test_optional_api_token_auth_enforced_when_configured():
+    auth_settings = type(
+        "AuthSettings",
+        (),
+        {
+            "murphy_api_token": "super-secret-token",
+            "rate_limit_enabled": False,
+            "app_env": "test",
+        },
+    )()
+    with patch("main.get_settings", return_value=auth_settings):
+        # Health check remains accessible
+        assert client.get("/").status_code == 200
+        # API routes require valid bearer or X-API-Key token
+        assert client.get("/api/sessions").status_code == 401
+        assert (
+            client.get(
+                "/api/sessions",
+                headers={"Authorization": "Bearer wrong-token"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.get(
+                "/api/sessions",
+                headers={"Authorization": "Bearer super-secret-token"},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                "/api/sessions",
+                headers={"X-API-Key": "super-secret-token"},
+            ).status_code
+            == 200
+        )
+
+
+def test_sliding_window_rate_limiter_enforces_and_resets():
+    limiter = SlidingWindowRateLimiter(window_seconds=60)
+    assert limiter.allow("ip:llm", 2, now=100.0)[0] is True
+    assert limiter.allow("ip:llm", 2, now=105.0)[0] is True
+    allowed, retry_after = limiter.allow("ip:llm", 2, now=110.0)
+    assert allowed is False
+    assert retry_after > 0
+    # After window expires, requests are allowed again
+    assert limiter.allow("ip:llm", 2, now=161.0)[0] is True
+
+
+def test_rate_limit_middleware_returns_429_with_retry_after():
+    limited_settings = type(
+        "LimitedSettings",
+        (),
+        {
+            "murphy_api_token": "",
+            "rate_limit_enabled": True,
+            "app_env": "production",
+        },
+    )()
+    _rate_limiter.reset()
+    try:
+        with (
+            patch("main.get_settings", return_value=limited_settings),
+            patch("main._rate_limit_bucket", return_value=("test_bucket", 2)),
+        ):
+            assert client.get("/api/sessions").status_code == 200
+            assert client.get("/api/sessions").status_code == 200
+            blocked = client.get("/api/sessions")
+            assert blocked.status_code == 429
+            assert "Retry-After" in blocked.headers
+    finally:
+        _rate_limiter.reset()
