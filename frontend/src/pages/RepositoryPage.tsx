@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -46,12 +48,45 @@ import {
   streamQueryRepository,
 } from "../services/api";
 import MurphyWordmark from "../components/common/MurphyWordmark";
-import ArchitectureDiagram from "../components/repository/ArchitectureDiagram";
-import FilePreviewDrawer from "../components/repository/FilePreviewDrawer";
-import OnboardingPanel from "../components/repository/OnboardingPanel";
-import IssuePlanPanel from "../components/repository/IssuePlanPanel";
-import PRReviewPanel from "../components/repository/PRReviewPanel";
 import FileTree from "../components/repository/FileTree";
+
+const ArchitectureDiagram = lazy(
+  () => import("../components/repository/ArchitectureDiagram"),
+);
+const FilePreviewDrawer = lazy(
+  () => import("../components/repository/FilePreviewDrawer"),
+);
+const OnboardingPanel = lazy(
+  () => import("../components/repository/OnboardingPanel"),
+);
+const IssuePlanPanel = lazy(
+  () => import("../components/repository/IssuePlanPanel"),
+);
+const PRReviewPanel = lazy(
+  () => import("../components/repository/PRReviewPanel"),
+);
+
+function PanelFallback({ label }: { label: string }) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "8px",
+        padding: "24px",
+        fontFamily: "var(--font-mono)",
+        fontSize: "11px",
+        letterSpacing: "0.08em",
+        color: "var(--ink-muted)",
+      }}
+    >
+      <Loader2 size={14} className="loading-icon" aria-hidden="true" />
+      <span>LOADING {label}...</span>
+    </div>
+  );
+}
 import {
   buildFileTree,
   collectFolderPaths,
@@ -650,10 +685,12 @@ function RepositoryPage() {
                 <span>STATIC DEPENDENCY &amp; LAYER MAP</span>
               </div>
               {sessionId ? (
-                <ArchitectureDiagram
-                  sessionId={sessionId}
-                  onAskAboutModule={handleAskAboutModule}
-                />
+                <Suspense fallback={<PanelFallback label="FLOW DIAGRAM" />}>
+                  <ArchitectureDiagram
+                    sessionId={sessionId}
+                    onAskAboutModule={handleAskAboutModule}
+                  />
+                </Suspense>
               ) : (
                 <div className="repo-error-banner" role="alert">
                   <AlertCircle size={15} aria-hidden="true" />
@@ -668,10 +705,12 @@ function RepositoryPage() {
                 <span>SETUP · TESTS · CI · STARTER FILES</span>
               </div>
               {sessionId ? (
-                <OnboardingPanel
-                  sessionId={sessionId}
-                  onOpenFile={(path) => handleFileShortcut(path)}
-                />
+                <Suspense fallback={<PanelFallback label="ONBOARDING" />}>
+                  <OnboardingPanel
+                    sessionId={sessionId}
+                    onOpenFile={(path) => handleFileShortcut(path)}
+                  />
+                </Suspense>
               ) : (
                 <div className="repo-error-banner" role="alert">
                   <AlertCircle size={15} aria-hidden="true" />
@@ -686,13 +725,15 @@ function RepositoryPage() {
                 <span>ISSUE URL OR TEXT → GROUNDED PR PLAN</span>
               </div>
               {sessionId ? (
-                <IssuePlanPanel
-                  sessionId={sessionId}
-                  onOpenSource={(ref) => {
-                    setActiveView("chat");
-                    handleCitationClick(ref);
-                  }}
-                />
+                <Suspense fallback={<PanelFallback label="ISSUE PLANNER" />}>
+                  <IssuePlanPanel
+                    sessionId={sessionId}
+                    onOpenSource={(ref) => {
+                      setActiveView("chat");
+                      handleCitationClick(ref);
+                    }}
+                  />
+                </Suspense>
               ) : (
                 <div className="repo-error-banner" role="alert">
                   <AlertCircle size={15} aria-hidden="true" />
@@ -707,10 +748,12 @@ function RepositoryPage() {
                 <span>PR URL OR GIT DIFF → RISKS &amp; TEST CHECK</span>
               </div>
               {sessionId ? (
-                <PRReviewPanel
-                  sessionId={sessionId}
-                  onOpenFile={(path) => handleFileShortcut(path)}
-                />
+                <Suspense fallback={<PanelFallback label="PR REVIEWER" />}>
+                  <PRReviewPanel
+                    sessionId={sessionId}
+                    onOpenFile={(path) => handleFileShortcut(path)}
+                  />
+                </Suspense>
               ) : (
                 <div className="repo-error-banner" role="alert">
                   <AlertCircle size={15} aria-hidden="true" />
@@ -943,15 +986,17 @@ function RepositoryPage() {
           </form>
           </div>
           {previewTarget && sessionId && (
-            <FilePreviewDrawer
-              key={`${previewTarget.path}-${previewTarget.startLine ?? "all"}`}
-              sessionId={sessionId}
-              filePath={previewTarget.path}
-              highlightStart={previewTarget.startLine}
-              highlightEnd={previewTarget.endLine}
-              onClose={() => setPreviewTarget(null)}
-              onAskAboutFile={handleAskAboutModule}
-            />
+            <Suspense fallback={<PanelFallback label="SOURCE PREVIEW" />}>
+              <FilePreviewDrawer
+                key={`${previewTarget.path}-${previewTarget.startLine ?? "all"}`}
+                sessionId={sessionId}
+                filePath={previewTarget.path}
+                highlightStart={previewTarget.startLine}
+                highlightEnd={previewTarget.endLine}
+                onClose={() => setPreviewTarget(null)}
+                onAskAboutFile={handleAskAboutModule}
+              />
+            </Suspense>
           )}
           </div>
             </>
