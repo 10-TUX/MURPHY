@@ -393,6 +393,7 @@ function RepositoryPage() {
   const handleAskAboutModule = (modulePath: string) => {
     setActiveView("chat");
     setPreviewTarget(null);
+    handleAttachFile(modulePath);
     setQuestion(
       `Explain ${modulePath} and how it connects to the rest of the repository.`,
     );

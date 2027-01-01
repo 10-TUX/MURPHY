@@ -1,8 +1,22 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
-import { AlertCircle, Check, Copy, Loader2, Sparkles } from "lucide-react";
-import { planIssue } from "../../services/api";
-import type { IssuePlanResponse, SourceReference } from "../../types";
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  Copy,
+  ExternalLink,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
+import { getGoodFirstIssues, planIssue } from "../../services/api";
+import type {
+  GoodFirstIssuesResponse,
+  IssuePlanResponse,
+  SourceReference,
+} from "../../types";
 import "./IssuePlanPanel.css";
 
 interface IssuePlanPanelProps {
@@ -18,10 +32,66 @@ function IssuePlanPanel({ sessionId, onOpenSource }: IssuePlanPanelProps) {
   const [result, setResult] = useState<IssuePlanResponse | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  // Good First Issues discovery state
+  const [repoLookupUrl, setRepoLookupUrl] = useState("");
+  const [starterData, setStarterData] = useState<GoodFirstIssuesResponse | null>(null);
+  const [starterLoading, setStarterLoading] = useState<boolean>(Boolean(sessionId));
+  const [starterError, setStarterError] = useState<string | null>(null);
+
+  const loadStarterIssues = useCallback(
+    async (explicitRepoUrl?: string) => {
+      if (!sessionId) return;
+      setStarterLoading(true);
+      setStarterError(null);
+      try {
+        const res = await getGoodFirstIssues(sessionId, explicitRepoUrl);
+        setStarterData(res);
+      } catch (err) {
+        setStarterData(null);
+        setStarterError(
+          err instanceof Error
+            ? err.message
+            : "Could not load open GitHub issues.",
+        );
+      } finally {
+        setStarterLoading(false);
+      }
+    },
+    [sessionId],
+  );
+
+  // Auto-discover starter issues on mount for cloned/GitHub-linked sessions
+  useEffect(() => {
+    if (!sessionId) return;
+    let cancelled = false;
+    getGoodFirstIssues(sessionId)
+      .then((res) => {
+        if (cancelled) return;
+        setStarterData(res);
+        setStarterError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setStarterData(null);
+        setStarterError(
+          err instanceof Error
+            ? err.message
+            : "Could not load open GitHub issues.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setStarterLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
+
+  const runPlan = async (targetUrl?: string, targetText?: string) => {
     if (!sessionId || loading) return;
-    if (!issueUrl.trim() && !issueText.trim()) {
+    const cleanUrl = (targetUrl ?? issueUrl).trim();
+    const cleanText = (targetText ?? issueText).trim();
+    if (!cleanUrl && !cleanText) {
       setError("Paste a public GitHub issue URL or describe the issue below.");
       return;
     }
@@ -30,8 +100,8 @@ function IssuePlanPanel({ sessionId, onOpenSource }: IssuePlanPanelProps) {
     setError(null);
     try {
       const res = await planIssue(sessionId, {
-        issue_url: issueUrl.trim() || undefined,
-        issue_text: issueText.trim() || undefined,
+        issue_url: cleanUrl || undefined,
+        issue_text: cleanText || undefined,
       });
       setResult(res);
     } catch (err) {
@@ -41,6 +111,16 @@ function IssuePlanPanel({ sessionId, onOpenSource }: IssuePlanPanelProps) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void runPlan();
+  };
+
+  const handlePickStarterIssue = (url: string) => {
+    setIssueUrl(url);
+    void runPlan(url, "");
   };
 
   const handleCopyPlan = async () => {
@@ -56,7 +136,112 @@ function IssuePlanPanel({ sessionId, onOpenSource }: IssuePlanPanelProps) {
 
   return (
     <div className="ip-root">
-      <form className="ip-form" onSubmit={(e) => void handleSubmit(e)}>
+      {/* Good First Issues Finder */}
+      <section className="ip-starter" aria-label="Good first issues">
+        <div className="ip-starter-head">
+          <div className="ip-starter-title-row">
+            <span className="ip-starter-kicker">
+              &gt; GOOD_FIRST_ISSUES
+              {starterData ? ` // ${starterData.repository}` : ""}
+            </span>
+            {starterData?.used_fallback_labels && (
+              <span className="ip-starter-badge">RECENT OPEN</span>
+            )}
+          </div>
+          <div className="ip-starter-controls">
+            <input
+              type="url"
+              className="ip-starter-input"
+              placeholder="Optional: https://github.com/owner/repo"
+              value={repoLookupUrl}
+              onChange={(e) => setRepoLookupUrl(e.target.value)}
+              disabled={starterLoading}
+            />
+            <button
+              type="button"
+              className="ob-copy-btn"
+              onClick={() => void loadStarterIssues(repoLookupUrl || undefined)}
+              disabled={starterLoading}
+              title="Fetch open starter issues from GitHub"
+            >
+              {starterLoading ? (
+                <Loader2 size={11} className="loading-icon" aria-hidden="true" />
+              ) : (
+                <RefreshCw size={11} aria-hidden="true" />
+              )}
+              {starterLoading ? "LOADING" : "FIND ISSUES"}
+            </button>
+          </div>
+        </div>
+
+        <div className="ip-starter-body">
+          {starterLoading && !starterData && (
+            <p className="ip-starter-empty">Checking GitHub for open starter issues...</p>
+          )}
+
+          {!starterLoading && starterError && (
+            <p className="ip-starter-empty">{starterError}</p>
+          )}
+
+          {!starterLoading && starterData && starterData.issues.length === 0 && (
+            <p className="ip-starter-empty">
+              No open issues found for {starterData.repository}. Paste an issue description below to plan a fix.
+            </p>
+          )}
+
+          {starterData && starterData.issues.length > 0 && (
+            <div className="ip-starter-list">
+              {starterData.issues.map((issue) => (
+                <div key={issue.number} className="ip-issue-row">
+                  <div className="ip-issue-meta">
+                    <a
+                      href={issue.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="ip-issue-title"
+                    >
+                      <span className="ip-issue-num">#{issue.number}</span>
+                      <span>{issue.title}</span>
+                      <ExternalLink size={11} aria-hidden="true" />
+                    </a>
+                    <div className="ip-issue-sub">
+                      <span>@{issue.author}</span>
+                      <span className="ip-issue-comments">
+                        <MessageSquare size={10} aria-hidden="true" />
+                        {issue.comments}
+                      </span>
+                      {issue.labels.map((label) => {
+                        const isStarter =
+                          label.toLowerCase().includes("good first") ||
+                          label.toLowerCase().includes("help wanted");
+                        return (
+                          <span
+                            key={label}
+                            className={`ip-issue-label${isStarter ? " is-starter" : ""}`}
+                          >
+                            {label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="ip-plan-pick-btn"
+                    onClick={() => handlePickStarterIssue(issue.url)}
+                    disabled={loading}
+                  >
+                    PLAN FIX
+                    <ArrowRight size={11} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <form className="ip-form" onSubmit={handleSubmit}>
         <label className="ip-label">
           GITHUB ISSUE URL (OPTIONAL)
           <input

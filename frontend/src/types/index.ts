@@ -175,6 +175,25 @@ export interface IssuePlanResponse {
   related_tests: string[];
 }
 
+/** Mirrors app/models/api_models.py:GitHubIssueSummary */
+export interface GitHubIssueSummary {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+  comments: number;
+  author: string;
+  created_at: string;
+}
+
+/** Mirrors app/models/api_models.py:GoodFirstIssuesResponse */
+export interface GoodFirstIssuesResponse {
+  repository: string;
+  source_url: string;
+  used_fallback_labels: boolean;
+  issues: GitHubIssueSummary[];
+}
+
 /** Mirrors app/models/api_models.py:PRReviewRequest */
 export interface PRReviewRequest {
   pr_url?: string;

@@ -12,6 +12,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.core.config import get_settings
 from app.models.api_models import (
+    GitHubIssueSummary,
+    GoodFirstIssuesResponse,
     IssuePlanRequest,
     IssuePlanResponse,
     SourceReference,
@@ -28,6 +30,151 @@ router = APIRouter(
 _GITHUB_ISSUE_RE = re.compile(
     r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/issues/(\d+)(?:[/?#].*)?$"
 )
+_GITHUB_REPO_RE = re.compile(
+    r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+)
+_GIT_SSH_REPO_RE = re.compile(
+    r"^git@github\.com:([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?$"
+)
+
+
+def _validate_owner_repo(owner: str, repo: str) -> tuple[str, str]:
+    clean_repo = repo.removesuffix(".git")
+    if (
+        owner in {".", ".."}
+        or clean_repo in {".", ".."}
+        or ".." in owner
+        or ".." in clean_repo
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid GitHub repository owner or name.",
+        )
+    return (owner, clean_repo)
+
+
+def _parse_github_repo_url(raw_url: str) -> tuple[str, str] | None:
+    cleaned = raw_url.strip()
+    match = _GITHUB_REPO_RE.match(cleaned) or _GIT_SSH_REPO_RE.match(cleaned)
+    if not match:
+        return None
+    owner, repo = match.groups()
+    try:
+        return _validate_owner_repo(owner, repo)
+    except HTTPException:
+        return None
+
+
+def _detect_github_repo(repo_root: Path) -> tuple[str, str] | None:
+    """Detect owner/repo from a cloned repository's .git/config without spawning git."""
+    git_config = repo_root / ".git" / "config"
+    if not git_config.is_file() or git_config.is_symlink():
+        return None
+    try:
+        content = git_config.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("url ="):
+            candidate = stripped.split("=", 1)[1].strip()
+            parsed = _parse_github_repo_url(candidate)
+            if parsed is not None:
+                return parsed
+    return None
+
+
+def _fetch_good_first_issues(owner: str, repo: str) -> GoodFirstIssuesResponse:
+    """Fetch open starter issues from GitHub's public REST API (non-PRs only)."""
+    owner, repo = _validate_owner_repo(owner, repo)
+    api_url = f"https://api.github.com/repos/{owner}/{repo}/issues"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "MURPHY-OSS-Assistant",
+    }
+
+    def _to_summaries(raw_items: list) -> list[GitHubIssueSummary]:
+        items: list[GitHubIssueSummary] = []
+        for entry in raw_items:
+            if not isinstance(entry, dict) or "pull_request" in entry:
+                continue
+            number = entry.get("number")
+            html_url = entry.get("html_url")
+            if not isinstance(number, int) or not isinstance(html_url, str):
+                continue
+            if not html_url.startswith("https://github.com/"):
+                continue
+            labels = [
+                str(lbl.get("name"))
+                for lbl in (entry.get("labels") or [])
+                if isinstance(lbl, dict) and lbl.get("name")
+            ][:6]
+            items.append(
+                GitHubIssueSummary(
+                    number=number,
+                    title=str(entry.get("title") or f"Issue #{number}")[:180],
+                    url=html_url,
+                    labels=labels,
+                    comments=int(entry.get("comments") or 0),
+                    author=str((entry.get("user") or {}).get("login") or "user"),
+                    created_at=str(entry.get("created_at") or ""),
+                )
+            )
+        return items
+
+    try:
+        with httpx.Client(timeout=12.0, follow_redirects=False) as client:
+            seen_numbers: set[int] = set()
+            collected: list[GitHubIssueSummary] = []
+
+            for label in ("good first issue", "help wanted"):
+                res = client.get(
+                    api_url,
+                    headers=headers,
+                    params={"state": "open", "labels": label, "per_page": 10},
+                )
+                if res.status_code == 404:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="GitHub repository not found or is private.",
+                    )
+                if res.status_code == 403:
+                    raise HTTPException(
+                        status_code=502,
+                        detail="GitHub API rate limit reached. Try again later.",
+                    )
+                res.raise_for_status()
+                for summary in _to_summaries(res.json() if isinstance(res.json(), list) else []):
+                    if summary.number not in seen_numbers:
+                        seen_numbers.add(summary.number)
+                        collected.append(summary)
+
+            used_fallback = False
+            if not collected:
+                used_fallback = True
+                res = client.get(
+                    api_url,
+                    headers=headers,
+                    params={"state": "open", "per_page": 12},
+                )
+                if res.status_code == 200 and isinstance(res.json(), list):
+                    collected = _to_summaries(res.json())[:10]
+
+            return GoodFirstIssuesResponse(
+                repository=f"{owner}/{repo}",
+                source_url=f"https://github.com/{owner}/{repo}/issues",
+                used_fallback_labels=used_fallback,
+                issues=collected[:12],
+            )
+    except HTTPException:
+        raise
+    except httpx.HTTPError as exc:
+        detail = (
+            f"Failed to fetch GitHub issues: {exc}"
+            if get_settings().debug
+            else "Failed to fetch GitHub issues."
+        )
+        raise HTTPException(status_code=502, detail=detail) from exc
 
 
 def _find_related_tests(repo_root: Path, candidate_paths: list[str]) -> list[str]:
@@ -154,6 +301,35 @@ def _build_plan_messages(
     )
     human = f"Issue title: {title}\n\nIssue description:\n{issue_body}"
     return [SystemMessage(content=system), HumanMessage(content=human)]
+
+
+@router.get("/good-first-issues", response_model=GoodFirstIssuesResponse)
+async def get_good_first_issues(
+    session_id: str,
+    repo_url: str | None = None,
+) -> GoodFirstIssuesResponse:
+    """List open starter-friendly GitHub issues for the session's repository."""
+    session = session_service.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found.")
+
+    if repo_url and repo_url.strip():
+        parsed = _parse_github_repo_url(repo_url)
+        if parsed is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide a valid public https://github.com/<owner>/<repo> URL.",
+            )
+    else:
+        parsed = await asyncio.to_thread(_detect_github_repo, session.repository_path)
+        if parsed is None:
+            raise HTTPException(
+                status_code=400,
+                detail="No GitHub remote detected for this repository. Enter a public GitHub repo URL.",
+            )
+
+    owner, repo = parsed
+    return await asyncio.to_thread(_fetch_good_first_issues, owner, repo)
 
 
 @router.post("/issue-plan", response_model=IssuePlanResponse)

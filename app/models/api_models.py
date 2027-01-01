@@ -241,6 +241,27 @@ class IssuePlanResponse(BaseModel):
     related_tests: list[str] = Field(default_factory=list)
 
 
+class GitHubIssueSummary(BaseModel):
+    """Compact summary of an open public GitHub issue for contributors."""
+
+    number: int
+    title: str
+    url: str
+    labels: list[str] = Field(default_factory=list)
+    comments: int = 0
+    author: str = "user"
+    created_at: str = ""
+
+
+class GoodFirstIssuesResponse(BaseModel):
+    """Discovered beginner-friendly open issues for a GitHub repository."""
+
+    repository: str
+    source_url: str
+    used_fallback_labels: bool = False
+    issues: list[GitHubIssueSummary] = Field(default_factory=list)
+
+
 # ─────────────────────────────────────────────
 # GitHub PR / Diff Review
 # ─────────────────────────────────────────────

@@ -3,6 +3,7 @@ import type {
   DeleteSessionResponse,
   FileContentResponse,
   FilesResponse,
+  GoodFirstIssuesResponse,
   HistoryResponse,
   IssuePlanRequest,
   IssuePlanResponse,
@@ -358,6 +359,30 @@ export async function getOnboardingPack(
   }
 
   return response.json() as Promise<OnboardingPackResponse>;
+}
+
+export async function getGoodFirstIssues(
+  sessionId: string,
+  repoUrl?: string,
+): Promise<GoodFirstIssuesResponse> {
+  const params = new URLSearchParams({ session_id: sessionId });
+  if (repoUrl && repoUrl.trim()) {
+    params.set("repo_url", repoUrl.trim());
+  }
+  const response = await apiFetch(
+    `${API_BASE_URL}/api/good-first-issues?${params}`,
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        response,
+        `Failed to load good first issues (${response.status}).`,
+      ),
+    );
+  }
+
+  return response.json() as Promise<GoodFirstIssuesResponse>;
 }
 
 export async function planIssue(

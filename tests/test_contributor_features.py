@@ -1,5 +1,5 @@
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 from langchain_core.documents import Document
@@ -106,3 +106,59 @@ def test_issue_plan_api_with_pasted_issue_and_related_tests(tmp_path: Path):
     assert "Fix token validation" in data["plan_markdown"]
     assert data["candidate_files"][0]["source"] == "app/auth.py"
     assert "tests/test_auth.py" in data["related_tests"]
+
+
+def test_good_first_issues_endpoint_detects_remote_and_filters_prs(tmp_path: Path):
+    repo = create_oss_repo(tmp_path)
+    git_dir = repo / ".git"
+    git_dir.mkdir()
+    (git_dir / "config").write_text(
+        '[remote "origin"]\n\turl = git@github.com:10-TUX/MURPHY.git\n',
+        encoding="utf-8",
+    )
+
+    fake_response = MagicMock()
+    fake_response.status_code = 200
+    fake_response.raise_for_status.return_value = None
+    fake_response.json.return_value = [
+        {
+            "number": 7,
+            "title": "Add Go parser tests",
+            "html_url": "https://github.com/10-TUX/MURPHY/issues/7",
+            "labels": [{"name": "good first issue"}],
+            "comments": 2,
+            "user": {"login": "alice"},
+            "created_at": "2027-01-01T00:00:00Z",
+        },
+        {
+            "number": 8,
+            "title": "Some pull request",
+            "html_url": "https://github.com/10-TUX/MURPHY/pull/8",
+            "pull_request": {"url": "https://api.github.com/repos/10-TUX/MURPHY/pulls/8"},
+            "labels": [{"name": "good first issue"}],
+        },
+    ]
+
+    fake_client = MagicMock()
+    fake_client.__enter__.return_value = fake_client
+    fake_client.__exit__.return_value = False
+    fake_client.get.return_value = fake_response
+
+    session_service.create_session("gfi-1", repo, "github_url")
+    try:
+        with patch("app.api.issue_plan.httpx.Client", return_value=fake_client):
+            res = client.get("/api/good-first-issues?session_id=gfi-1")
+            bad = client.get(
+                "/api/good-first-issues?session_id=gfi-1&repo_url=https://github.com/a/.."
+            )
+    finally:
+        session_service.clear()
+
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["repository"] == "10-TUX/MURPHY"
+    assert payload["used_fallback_labels"] is False
+    # PR #8 must be filtered out
+    assert [i["number"] for i in payload["issues"]] == [7]
+    assert payload["issues"][0]["author"] == "alice"
+    assert bad.status_code == 400
